@@ -760,8 +760,10 @@ async function noticesPage() {
 }
 
 async function chatPage() {
+  const settings = await api('/api/settings').catch(() => ({}));
   app.innerHTML = `
     ${head('Chat')}
+    ${waBanner(settings.whatsapp_group)}
     <div class="card chat">
       <div class="chat-head"><span>All members</span><span>Only the latest 100 messages are kept</span></div>
       <div class="chat-log" id="log"></div>
