@@ -262,7 +262,8 @@ async function buildProfileForm(form) {
 // ---------- navigation ----------
 function renderNav() {
   const hash = location.hash || '#/';
-  const link = (h, text) => `<a href="${h}" class="${hash.startsWith(h) && h !== '#/' ? 'active' : ''}">${text}</a>`;
+  const cur = hash === '#/teachers/edit' ? '#/profile' : hash; // a teacher's "My Profile" lives in Teachers' Corner
+  const link = (h, text) => `<a href="${h}" class="${cur.startsWith(h) && h !== '#/' ? 'active' : ''}">${text}</a>`;
   const util = $('#util');
   util.innerHTML = `<a href="#/app">Download app</a><span class="sep"></span>
     <button class="lang-btn" id="langBtn" data-notr>${LANG === 'bn' ? 'English' : 'বাংলা'}</button>
@@ -275,7 +276,7 @@ function renderNav() {
   } else {
     nav.innerHTML = link('#/members', 'Members') + link('#/teachers', 'Teachers') + link('#/explore', 'Explore') + link('#/jobs', 'Jobs') +
       link('#/events', 'Events') + link('#/notices', 'Notices') + link('#/chat', 'Chat') +
-      (me.role === 'teacher' ? '' : link('#/profile', 'My Profile')) +
+      link('#/profile', 'My Profile') +
       (isAdmin(me) ? link('#/admin', 'Admin') : '');
   }
   $('#langBtn').addEventListener('click', () => {
@@ -826,7 +827,7 @@ async function chatPage() {
 
 async function profilePage() {
   await loadMe();
-  if (me.role === 'teacher') { location.hash = '#/teachers'; return; }
+  if (me.role === 'teacher') { location.hash = '#/teachers/edit'; return; }
   app.innerHTML = `
     <div class="card mid">
       <div class="row space">${head('My Profile')}<a href="#/member/${me.id}">View my public profile</a></div>
@@ -1340,6 +1341,7 @@ async function teachersPage(arg) {
   const { teachers, my_teacher_id: myId } = await api('/api/teachers');
   const sup = me && isSuper(me);
   const tab = arg === 'former' ? 'former' : 'current';
+  const openMine = arg === 'edit';
   const list = teachers.filter((t) => t.status === tab);
   const canSeePhone = (me && me.status === 'approved') || !!teacher;
   const card = (t) => `
@@ -1432,6 +1434,11 @@ async function teachersPage(arg) {
     fill(teachers.find((t) => String(t.id) === b.dataset.edit)); $('#tBox').open = true; $('#tBox').scrollIntoView({ behavior: 'smooth' });
   }));
   $('#tCancel').addEventListener('click', () => fill(null));
+  // "My Profile" for a teacher opens their own card in the edit form.
+  if (openMine && myId) {
+    fill(teachers.find((t) => t.id === myId)); $('#tBox').open = true;
+    setTimeout(() => $('#tBox').scrollIntoView({ block: 'start' }), 50);
+  }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = $('#tSave'); btn.disabled = true;
