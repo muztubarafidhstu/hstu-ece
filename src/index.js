@@ -2,12 +2,13 @@
 // Static pages come from ./public; everything under /api/* is handled here.
 
 const SESSION_DAYS = 30;
-const PHOTO_MAX = 1900 * 1024;       // full-quality photo (D1 allows max 2 MB per value)
-const THUMB_MAX = 300 * 1024;        // small copy for lists, chat, etc.
+const PHOTO_MAX = 700 * 1024;        // profile photo (~1200 px, resized in the browser)
+const THUMB_MAX = 150 * 1024;        // small copy for lists, chat, etc.
 const MAX_SUPER = 2;                 // maximum number of super admins
 const ADMIN_ROLES = ['admin', 'super_admin'];
-const CV_MAX = 1800 * 1024;          // D1 limits a single value to 2 MB
-const SECTORS = ['govt', 'private', 'business', 'abroad', 'higher_study', 'job_seeking', 'other'];
+const CV_MAX = 1024 * 1024;          // CV PDF, max 1 MB
+// Photos and CVs live in Workers KV (binding FILES, 1 GB free). D1 keeps only the file list.
+const SECTORS = ['govt', 'private', 'business', 'abroad', 'higher_study', 'job_seeking', 'student', 'other'];
 const PROFESSIONS = ['engineer', 'teacher', 'researcher', 'officer', 'entrepreneur', 'other'];
 
 export default {
@@ -49,7 +50,7 @@ async function route(request, env, url) {
     const b = await env.DB.prepare("SELECT COUNT(DISTINCT batch) AS n FROM users WHERE status = 'approved'").first();
     const { results } = await env.DB.prepare("SELECT sector, COUNT(*) AS n FROM users WHERE status = 'approved' GROUP BY sector").all();
     const sectors = Object.fromEntries(results.map((x) => [x.sector, x.n]));
-    return json({ members: r.n, max: Number(env.MAX_MEMBERS || 200), batches: b.n, sectors });
+    return json({ members: r.n, max: Number(env.MAX_MEMBERS || 2000), batches: b.n, sectors });
   }
   if (path === '/api/register' && method === 'POST') return register(request, env);
   if (path === '/api/login' && method === 'POST') return login(request, env);
@@ -63,7 +64,7 @@ async function route(request, env, url) {
   const me = await currentUser(request, env);
   if (!me) fail(401, 'Please log in');
 
-  if (path === '/api/me' && method === 'GET') return json({ user: publicUser(me, true) });
+  if (path === '/api/me' && method === 'GET') return json({ user: publicUser(me, { self: true }) });
   if (me.status !== 'approved' && path !== '/api/me') fail(403, 'Your account is waiting for admin approval');
 
   if (path === '/api/me' && method === 'PUT') return updateProfile(request, env, me);
@@ -74,9 +75,9 @@ async function route(request, env, url) {
   if ((m = path.match(/^\/api\/members\/(\d+)$/)) && method === 'GET') {
     const u = await env.DB.prepare("SELECT * FROM users WHERE id = ? AND status = 'approved'").bind(m[1]).first();
     if (!u) fail(404, 'Member not found');
-    return json({ user: publicUser(u) });
+    return json({ user: publicUser(u, { viewer: me }) });
   }
-  if ((m = path.match(/^\/api\/files\/([a-f0-9]{32})$/)) && method === 'GET') return serveFile(env, m[1]);
+  if ((m = path.match(/^\/api\/files\/([a-f0-9]{32})$/)) && method === 'GET') return serveFile(env, m[1], url);
 
   // job requests
   if (path === '/api/jobs' && method === 'GET') {
@@ -94,6 +95,7 @@ async function route(request, env, url) {
       env.DB.prepare('DELETE FROM jobs WHERE id = ?').bind(job.id),
       env.DB.prepare('DELETE FROM files WHERE id = ?').bind(job.cv_id || ''),
     ]);
+    await deleteStored(env, [job.cv_id]);
     return json({ ok: true });
   }
 
@@ -186,9 +188,12 @@ async function route(request, env, url) {
           if (n >= MAX_SUPER) fail(400, `There can be only ${MAX_SUPER} super admins`);
         }
         if (role === 'member') {
-          // back to member: password removed, logs in with mobile + student ID
+          // back to member. If they have a mobile number the password is removed (they log in with mobile + ID);
+          // without a mobile number they keep the password so they can still log in.
           await env.DB.batch([
-            env.DB.prepare("UPDATE users SET role = 'member', password_hash = '', salt = '' WHERE id = ?").bind(id),
+            target.phone
+              ? env.DB.prepare("UPDATE users SET role = 'member', password_hash = '', salt = '' WHERE id = ?").bind(id)
+              : env.DB.prepare("UPDATE users SET role = 'member' WHERE id = ?").bind(id),
             env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
           ]);
           return json({ ok: true });
@@ -209,9 +214,10 @@ async function route(request, env, url) {
       }
 
       if (b.action === 'reset_password') {
-        if (target.role === 'member') fail(400, 'Members do not have passwords');
+        if (target.role === 'member' && target.phone) fail(400, 'This member logs in with mobile number + student ID, no password needed');
         const pw = String(b.password || '');
-        if (pw.length < 8) fail(400, 'Password must be at least 8 characters');
+        const minLen = target.role === 'member' ? 6 : 8;
+        if (pw.length < minLen) fail(400, `Password must be at least ${minLen} characters`);
         const { hash, salt } = await hashPassword(pw);
         await env.DB.batch([
           env.DB.prepare('UPDATE users SET password_hash = ?, salt = ? WHERE id = ?').bind(hash, salt, id),
@@ -238,35 +244,35 @@ async function route(request, env, url) {
 
 async function register(request, env) {
   const form = await request.formData();
-  const max = Number(env.MAX_MEMBERS || 200);
+  const max = Number(env.MAX_MEMBERS || 2000);
   const count = (await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first()).n;
   if (count >= max) fail(403, `Registration is full (maximum ${max} members)`);
 
   const p = readProfile(form);
-  if (!p.name || !p.student_id || !p.batch || !p.phone) fail(400, 'Name, student ID, batch and mobile number are required');
-  if (!/^01\d{9}$/.test(p.phone)) fail(400, 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX)');
+  if (!p.name || !p.student_id || !p.batch) fail(400, 'Name, student ID and batch are required');
 
-  const dup = await env.DB.prepare('SELECT student_id, phone FROM users WHERE student_id = ? OR phone = ?')
-    .bind(p.student_id, p.phone).first();
+  const dup = await env.DB.prepare('SELECT student_id, phone FROM users WHERE student_id = ? OR (phone IS NOT NULL AND phone = ?)')
+    .bind(p.student_id, p.phone || '').first();
   if (dup) fail(409, dup.student_id === p.student_id ? 'This student ID is already registered' : 'This mobile number is already registered');
 
   // The very first person to register becomes super admin and must set a password.
-  // Everyone else is a member: no password, logs in with mobile number + student ID.
+  // Members log in with mobile number + student ID. A member without a mobile number must set a password instead.
   const first = count === 0;
   let hash = '', salt = '';
-  if (first) {
-    const password = String(form.get('password') || '');
-    if (password.length < 8) fail(400, 'Admin password must be at least 8 characters');
-    ({ hash, salt } = await hashPassword(password));
-  }
+  const password = String(form.get('password') || '');
+  if (first && password.length < 8) fail(400, 'Super admin password must be at least 8 characters');
+  if (!first && !p.phone && password.length < 6) fail(400, 'Without a mobile number you must set a password (at least 6 characters)');
+  if (first || !p.phone) ({ hash, salt } = await hashPassword(password));
   const now = Date.now();
 
   const res = await env.DB.prepare(
     `INSERT INTO users (name, student_id, batch, phone, email, password_hash, salt, address, district, sector,
-       profession, company, position, experience, bio, role, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(p.name, p.student_id, p.batch, p.phone, p.email, hash, salt, p.address, p.district, p.sector,
-      p.profession, p.company, p.position, p.experience, p.bio, first ? 'super_admin' : 'member', first ? 'approved' : 'pending', now)
+       profession, company, position, experience, bio, whatsapp, linkedin, facebook, emergency_name, emergency_phone,
+       role, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(p.name, p.student_id, p.batch, p.phone || null, p.email, hash, salt, p.address, p.district, p.sector,
+      p.profession, p.company, p.position, p.experience, p.bio, p.whatsapp, p.linkedin, p.facebook, p.emergency_name,
+      p.emergency_phone, first ? 'super_admin' : 'member', first ? 'approved' : 'pending', now)
     .run();
   const userId = res.meta.last_row_id;
 
@@ -291,11 +297,13 @@ async function login(request, env) {
       fail(401, 'Wrong student ID or password');
     }
   } else {
-    // Member: mobile number + student ID (no password). Admin accounts must use admin login.
-    const phone = normalizePhone(clean(b.phone, 20));
-    u = await env.DB.prepare('SELECT * FROM users WHERE phone = ? AND student_id = ?').bind(phone, studentId).first();
-    if (!u) { await recordFailure(env, ip); fail(401, 'Mobile number and student ID do not match'); }
-    if (ADMIN_ROLES.includes(u.role)) fail(401, 'This is an admin account. Please use Admin login.');
+    // Member: student ID + mobile number, or student ID + password (for members without a mobile number).
+    const secret = String(b.secret ?? b.phone ?? '').trim().slice(0, 200);
+    u = await env.DB.prepare('SELECT * FROM users WHERE student_id = ?').bind(studentId).first();
+    if (u && ADMIN_ROLES.includes(u.role)) fail(401, 'This is an admin account. Please use Admin login.');
+    const phoneOk = u && u.phone && secret && normalizePhone(secret) === u.phone;
+    const pwOk = u && !phoneOk && u.password_hash && secret && (await verifyPassword(secret, u.salt, u.password_hash));
+    if (!phoneOk && !pwOk) { await recordFailure(env, ip); fail(401, 'Student ID and mobile number / password do not match'); }
   }
   const token = await newSession(env, u.id);
   return json({ ok: true }, 200, { 'set-cookie': cookie('sid', token, SESSION_DAYS * 86400) });
@@ -359,7 +367,7 @@ function readProfile(form) {
     name: clean(form.get('name'), 100),
     student_id: clean(form.get('student_id'), 30),
     batch: clean(form.get('batch'), 20),
-    phone: normalizePhone(clean(form.get('phone'), 20)),
+    phone: checkPhone(form.get('phone'), 'Mobile number'),
     email: clean(form.get('email'), 120),
     address: clean(form.get('address'), 300),
     district: clean(form.get('district'), 60),
@@ -369,22 +377,62 @@ function readProfile(form) {
     position: clean(form.get('position'), 120),
     experience: Math.max(0, Math.min(60, Number(form.get('experience')) || 0)),
     bio: clean(form.get('bio'), 1000),
+    whatsapp: checkPhone(form.get('whatsapp'), 'WhatsApp number'),
+    linkedin: socialUrl(form.get('linkedin'), ['linkedin.com'], 'LinkedIn'),
+    facebook: socialUrl(form.get('facebook'), ['facebook.com', 'fb.com'], 'Facebook'),
+    emergency_name: clean(form.get('emergency_name'), 100),
+    emergency_phone: checkPhone(form.get('emergency_phone'), 'Emergency contact number'),
   };
+}
+
+// Optional phone numbers: Bangladeshi (01XXXXXXXXX) or international (+countrycode…).
+function checkPhone(v, label) {
+  const p = normalizePhone(clean(v, 25));
+  if (p && !/^\+?\d{8,15}$/.test(p)) fail(400, `${label} is not valid`);
+  return p;
+}
+
+// Only accept real LinkedIn / Facebook links (stops dangerous links like javascript:).
+function socialUrl(v, hosts, label) {
+  let s = clean(v, 300);
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  let u;
+  try { u = new URL(s); } catch { fail(400, `${label} link is not valid`); }
+  const host = u.hostname.toLowerCase();
+  if (!hosts.some((h) => host === h || host.endsWith('.' + h))) fail(400, `${label} link must be a ${hosts[0]} address`);
+  u.protocol = 'https:';
+  return u.toString();
 }
 
 async function updateProfile(request, env, me) {
   const form = await request.formData();
   const p = readProfile(form);
-  if (!p.name || !p.batch || !p.phone) fail(400, 'Name, batch and mobile number are required');
-  if (!/^01\d{9}$/.test(p.phone)) fail(400, 'Enter a valid Bangladeshi mobile number (01XXXXXXXXX)');
-  const dup = await env.DB.prepare('SELECT id FROM users WHERE phone = ? AND id != ?').bind(p.phone, me.id).first();
-  if (dup) fail(409, 'This mobile number is used by another member');
+  if (!p.name || !p.batch) fail(400, 'Name and batch are required');
+  if (p.phone) {
+    const dup = await env.DB.prepare('SELECT id FROM users WHERE phone = ? AND id != ?').bind(p.phone, me.id).first();
+    if (dup) fail(409, 'This mobile number is used by another member');
+  }
+
+  // Password: admins must give the current one. Members may set one (needed if they have no mobile number).
+  const newPw = String(form.get('new_password') || '');
+  const isAdminUser = ADMIN_ROLES.includes(me.role);
+  let pwHash = me.password_hash, pwSalt = me.salt;
+  if (newPw) {
+    if (me.password_hash && !(await verifyPassword(String(form.get('current_password') || ''), me.salt, me.password_hash))) fail(400, 'Current password is wrong');
+    const minLen = isAdminUser ? 8 : 6;
+    if (newPw.length < minLen) fail(400, `New password must be at least ${minLen} characters`);
+    ({ hash: pwHash, salt: pwSalt } = await hashPassword(newPw));
+  }
+  if (!p.phone && !pwHash) fail(400, 'Without a mobile number you must set a password, otherwise you cannot log in');
 
   await env.DB.prepare(
     `UPDATE users SET name=?, batch=?, phone=?, email=?, address=?, district=?, sector=?, profession=?, company=?,
-       position=?, experience=?, bio=? WHERE id=?`)
-    .bind(p.name, p.batch, p.phone, p.email, p.address, p.district, p.sector, p.profession, p.company,
-      p.position, p.experience, p.bio, me.id).run();
+       position=?, experience=?, bio=?, whatsapp=?, linkedin=?, facebook=?, emergency_name=?, emergency_phone=?,
+       password_hash=?, salt=? WHERE id=?`)
+    .bind(p.name, p.batch, p.phone || null, p.email, p.address, p.district, p.sector, p.profession, p.company,
+      p.position, p.experience, p.bio, p.whatsapp, p.linkedin, p.facebook, p.emergency_name, p.emergency_phone,
+      pwHash, pwSalt, me.id).run();
 
   const ph = await savePhotoPair(env, me.id, form);
   if (ph) {
@@ -392,14 +440,7 @@ async function updateProfile(request, env, me) {
       env.DB.prepare('UPDATE users SET photo_id = ?, photo_thumb_id = ? WHERE id = ?').bind(ph.full, ph.thumb, me.id),
       env.DB.prepare('DELETE FROM files WHERE id IN (?, ?)').bind(me.photo_id || '', me.photo_thumb_id || ''),
     ]);
-  }
-
-  const newPw = String(form.get('new_password') || '');
-  if (newPw && ADMIN_ROLES.includes(me.role)) {
-    if (!(await verifyPassword(String(form.get('current_password') || ''), me.salt, me.password_hash))) fail(400, 'Current password is wrong');
-    if (newPw.length < 8) fail(400, 'New password must be at least 8 characters');
-    const { hash, salt } = await hashPassword(newPw);
-    await env.DB.prepare('UPDATE users SET password_hash = ?, salt = ? WHERE id = ?').bind(hash, salt, me.id).run();
+    await deleteStored(env, [me.photo_id, me.photo_thumb_id]);
   }
   return json({ ok: true });
 }
@@ -410,7 +451,7 @@ async function listMembers(env, url) {
   const args = [];
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
-    where.push(`(name LIKE ?1 ESCAPE '\\' OR student_id LIKE ?1 ESCAPE '\\' OR phone LIKE ?1 ESCAPE '\\'
+    where.push(`(name LIKE ?1 ESCAPE '\\' OR student_id LIKE ?1 ESCAPE '\\' OR phone LIKE ?1 ESCAPE '\\' OR whatsapp LIKE ?1 ESCAPE '\\'
       OR address LIKE ?1 ESCAPE '\\' OR district LIKE ?1 ESCAPE '\\' OR company LIKE ?1 ESCAPE '\\' OR position LIKE ?1 ESCAPE '\\')`);
     args.push(like);
   }
@@ -432,19 +473,28 @@ async function filters(env) {
   });
 }
 
-function publicUser(u, self = false) {
+// What other members can see. The emergency contact is shown only to the member and to admins.
+function publicUser(u, opts = {}) {
+  const { self = false, viewer = null } = typeof opts === 'boolean' ? { self: opts } : opts;
   const out = {
-    id: u.id, name: u.name, student_id: u.student_id, batch: u.batch, phone: u.phone, email: u.email,
+    id: u.id, name: u.name, student_id: u.student_id, batch: u.batch, phone: u.phone || '', email: u.email,
     address: u.address, district: u.district, sector: u.sector, profession: u.profession, company: u.company,
     position: u.position, experience: u.experience, bio: u.bio, photo_id: u.photo_id, photo_thumb_id: u.photo_thumb_id, role: u.role,
+    whatsapp: u.whatsapp || '', linkedin: u.linkedin || '', facebook: u.facebook || '',
   };
-  if (self) out.status = u.status;
+  if (self || (viewer && (viewer.id === u.id || ADMIN_ROLES.includes(viewer.role)))) {
+    out.emergency_name = u.emergency_name || '';
+    out.emergency_phone = u.emergency_phone || '';
+  }
+  if (self) { out.status = u.status; out.has_password = !!u.password_hash; }
   return out;
 }
 
 async function deleteUser(env, id) {
   const u = await env.DB.prepare('SELECT photo_id FROM users WHERE id = ?').bind(id).first();
   if (!u) return;
+  const { results: files } = await env.DB.prepare('SELECT id FROM files WHERE owner_id = ?').bind(id).all();
+  await deleteStored(env, files.map((f) => f.id));
   await env.DB.batch([
     env.DB.prepare('DELETE FROM files WHERE owner_id = ?').bind(id),
     env.DB.prepare('DELETE FROM jobs WHERE user_id = ?').bind(id),
@@ -469,7 +519,7 @@ async function createJob(request, env, me) {
   return json({ ok: true });
 }
 
-// ---------------- files (stored inside D1) ----------------
+// ---------------- files (contents in KV, list in D1) ----------------
 
 async function saveFile(env, ownerId, file, kind, maxBytes) {
   if (file.size > maxBytes) fail(413, `File is too large (max ${Math.round(maxBytes / 1024)} KB)`);
@@ -485,8 +535,10 @@ async function saveFile(env, ownerId, file, kind, maxBytes) {
     else fail(400, 'Photo must be a JPG, PNG or WebP image');
   }
   const id = randomHex(16);
+  await env.FILES.put(id, bytes, { metadata: { mime } });
+  // D1 keeps only the file record (empty data column; older files may still have their bytes here).
   await env.DB.prepare('INSERT INTO files (id, owner_id, mime, name, data, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(id, ownerId, mime, clean(file.name, 120), bytes, Date.now()).run();
+    .bind(id, ownerId, mime, clean(file.name, 120), new Uint8Array(0), Date.now()).run();
   return id;
 }
 
@@ -500,20 +552,46 @@ async function savePhotoPair(env, ownerId, form) {
   return { full, thumb };
 }
 
-async function serveFile(env, id) {
-  const f = await env.DB.prepare('SELECT mime, name, data FROM files WHERE id = ?').bind(id).first();
-  if (!f) fail(404, 'File not found');
-  const data = f.data instanceof ArrayBuffer ? f.data : new Uint8Array(f.data);
-  const fname = (f.name || 'file').replace(/[^\w.\- ]/g, '_');
-  return new Response(data, {
-    headers: {
-      'content-type': f.mime,
-      'content-disposition': `inline; filename="${fname}"`,
-      'cache-control': 'private, max-age=86400',
-      'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:",
-    },
+async function serveFile(env, id, url) {
+  // The login check has already happened. Files never change (new upload = new id), so they can be cached:
+  // the Cloudflare edge cache saves KV reads (free plan: 100,000 per day) and the browser keeps them a year.
+  const headers = (mime, name) => ({
+    'content-type': mime,
+    'content-disposition': `inline; filename="${(name || 'file').replace(/[^\w.\- ]/g, '_')}"`,
+    'cache-control': 'private, max-age=31536000, immutable',
+    'x-content-type-options': 'nosniff',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:",
   });
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const cacheKey = new Request(`${url.origin}/__file_cache/${id}`);
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const res = new Response(hit.body, { headers: hit.headers });
+      res.headers.set('cache-control', 'private, max-age=31536000, immutable');
+      return res;
+    }
+  }
+  const f = await env.DB.prepare('SELECT mime, name, length(data) AS n FROM files WHERE id = ?').bind(id).first();
+  if (!f) fail(404, 'File not found');
+  let data;
+  if (f.n > 0) {
+    const row = await env.DB.prepare('SELECT data FROM files WHERE id = ?').bind(id).first();
+    data = row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data);
+  } else {
+    data = await env.FILES.get(id, 'arrayBuffer');
+    if (!data) fail(404, 'File not found');
+  }
+  if (cache) {
+    const h = headers(f.mime, f.name);
+    h['cache-control'] = 'public, max-age=31536000, immutable'; // edge copy only; never served without the login check above
+    await cache.put(cacheKey, new Response(data, { headers: h })).catch(() => {});
+  }
+  return new Response(data, { headers: headers(f.mime, f.name) });
+}
+
+async function deleteStored(env, ids) {
+  for (const id of ids) if (id) await env.FILES.delete(id).catch(() => {});
 }
 
 // ---------------- helpers ----------------

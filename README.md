@@ -5,19 +5,21 @@ It runs **free** on Cloudflare: one Worker (website + API) and one D1 database (
 No server or hosting to buy.
 
 ## Features
-- Registration (max 200 members): name, student ID, batch, mobile, email, address, district, job sector,
-  profession, company, position, experience, bio, photo (resized automatically).
+- Registration (max **2000** members): name, student ID, batch, mobile (optional), email, WhatsApp, LinkedIn and
+  Facebook links, emergency contact (only the member and admins can see it), address, district, job sector
+  (Govt / Private / Business / Abroad / Higher study / Looking for job / Student / Other), profession, company,
+  position, experience, bio, photo (resized automatically).
 - **Roles:**
   | Role | How they log in | What they can do |
   |---|---|---|
   | **Super Admin** (max 2) | Student ID + password | Everything: approve members, approve someone as Admin, make Super Admins, reset passwords, delete people |
   | **Admin** | Student ID + password | Approve or reject new **general members** only, post notices, remove chat messages/job posts |
-  | **Member** | Mobile number + student ID | Use the site after approval |
+  | **Member** | Student ID + mobile number (or a password if they registered without a mobile) | Use the site after approval |
   - The first person to register becomes Super Admin and sets a password.
   - A Super Admin can press **"Approve as Admin"** on a new registration, or change anyone's role on the Admin page.
   - After 10 wrong login tries from one internet connection, login is blocked for 15 minutes.
-- **Photos:** saved in high quality (up to 2000 px, usually 0.5-1.8 MB) plus a small copy for lists.
-  Stored inside the D1 database (`files` table). 200 photos use at most about 370 MB.
+- **Photos and CVs** are stored in **Workers KV** (1 GB free, no card needed); D1 keeps only the list of files.
+  Photos are saved at about 1200 px (~300 KB) plus a small copy for lists, so 2000 photos use about 600 MB.
   Only logged-in, approved members can open them. Click a profile photo to see it full size.
 - Member directory (login required): search by name, mobile, student ID, address, company;
   filter by batch, district, sector (Govt / Private / Business / Abroad / Higher study-PhD / Looking for job) and
@@ -37,7 +39,14 @@ npx wrangler login
 npx wrangler d1 create hstu_ece
 ```
 
-Copy the `database_id` it prints into `wrangler.toml` (replace `REPLACE_WITH_YOUR_D1_DATABASE_ID`). Then:
+Copy the `database_id` it prints into `wrangler.toml` (replace `REPLACE_WITH_YOUR_D1_DATABASE_ID`).
+Then create the photo storage and copy its `id` into `wrangler.toml` (replace `REPLACE_WITH_YOUR_KV_NAMESPACE_ID`):
+
+```bash
+npx wrangler kv namespace create FILES
+```
+
+Then:
 
 ```bash
 npm run db:remote
@@ -49,9 +58,10 @@ Open https://hstu-ece.rafid0.com and **register yourself first**. You become Sup
 
 To update the site later: change files and run `npm run deploy` again (data is kept).
 
-**Already deployed the first version?** Run this once before deploying the new version:
+**Database created before the November 2026 update** (optional mobile, WhatsApp/LinkedIn/Facebook, emergency contact)?
+Run this once before deploying; all members are kept:
 ```bash
-npx wrangler d1 execute hstu_ece --remote --file=migrate-v2.sql
+npx wrangler d1 execute hstu_ece --remote --file=migrate-v3.sql
 ```
 
 ## Run locally
@@ -62,10 +72,11 @@ npm run dev
 ```
 Open http://127.0.0.1:8787
 
-## Free-plan limits (more than enough for 200 members)
+## Free-plan limits
 - Workers: 100,000 requests/day
-- D1: 5 GB storage, 5 million reads/day, 100,000 writes/day
-- Photos max 1.85 MB each (+ ~30 KB small copy); CVs max 1.8 MB.
+- D1: 500 MB per database (text data only, far more than 2000 members need)
+- KV (photos and CVs): 1 GB storage, 100,000 reads/day, 1,000 uploads/day (each registration with a photo uses 2)
+- Photos max 650 KB each (+ ~10 KB small copy); CVs max 1 MB.
 
 ## Settings
-In `wrangler.toml` → `[vars]`: `MAX_MEMBERS` (default 200) and `CHAT_KEEP` (default 100).
+In `wrangler.toml` → `[vars]`: `MAX_MEMBERS` (default 2000) and `CHAT_KEEP` (default 100).

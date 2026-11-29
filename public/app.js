@@ -4,7 +4,7 @@
 const SECTORS = {
   govt: ['Govt. Job', '#10b981'], private: ['Private Job', '#3b82f6'], business: ['Business', '#f59e0b'],
   abroad: ['Abroad', '#ec4899'], higher_study: ['Higher Study / PhD', '#a855f7'],
-  job_seeking: ['Looking for Job', '#84cc16'], other: ['Other', '#94a3b8'],
+  job_seeking: ['Looking for Job', '#84cc16'], student: ['Student', '#0ea5e9'], other: ['Other', '#94a3b8'],
 };
 const PROFESSIONS = {
   engineer: ['Engineer', '#22d3ee'], teacher: ['Teacher', '#f472b6'], researcher: ['Researcher', '#a78bfa'],
@@ -41,6 +41,10 @@ function avatar(u, cls = '') {
     : `<div class="avatar ${cls}">${initials(u.name)}</div>`;
 }
 
+// WhatsApp link: 01XXXXXXXXX -> 8801XXXXXXXXX
+const waLink = (n) => { let d = String(n || '').replace(/\D/g, ''); if (/^01\d{9}$/.test(d)) d = '88' + d; return `https://wa.me/${d}`; };
+const extLink = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+
 async function api(path, opts = {}) {
   const init = { method: opts.method || 'GET', headers: { 'x-requested-with': 'fetch' }, credentials: 'same-origin' };
   if (opts.form) init.body = opts.form;
@@ -67,7 +71,7 @@ document.addEventListener('click', (e) => {
 $('#lightbox').addEventListener('click', (e) => { e.currentTarget.hidden = true; });
 
 // ---------- photos: high quality + small thumbnail, made in the browser ----------
-const PHOTO_LIMIT = 1850 * 1024; // D1 stores max 2 MB per item
+const PHOTO_LIMIT = 650 * 1024; // keeps 2000 photos inside the free 1 GB storage
 
 function loadImage(file) {
   return new Promise((resolve, reject) => {
@@ -94,11 +98,11 @@ async function makePhotos(file) {
   const img = await loadImage(file);
   // Full photo: up to 2000 px, very high quality. Lower quality step by step only if it is too big.
   let full = null;
-  for (const [side, q] of [[2000, 0.95], [2000, 0.9], [2000, 0.85], [1700, 0.88], [1400, 0.85]]) {
+  for (const [side, q] of [[1200, 0.88], [1200, 0.82], [1000, 0.82], [900, 0.78], [800, 0.72]]) {
     full = await toBlob(draw(img, side), q);
     if (full.size <= PHOTO_LIMIT) break;
   }
-  const thumb = await toBlob(draw(img, 420, true), 0.88);
+  const thumb = await toBlob(draw(img, 320, true), 0.82);
   URL.revokeObjectURL(img.src);
   return { full, thumb };
 }
@@ -182,7 +186,7 @@ const ICONS = {
 };
 
 async function homePage() {
-  let stats = { members: 0, max: 200, batches: 0, sectors: {} };
+  let stats = { members: 0, max: 2000, batches: 0, sectors: {} };
   try { stats = await api('/api/stats'); } catch { /* ignore */ }
   const total = Object.values(stats.sectors || {}).reduce((a, b) => a + b, 0);
   const bars = Object.entries(SECTORS).map(([k, [name, col]]) => {
@@ -240,17 +244,18 @@ function loginPage() {
         <button type="button" class="tab" data-mode="admin">Admin</button>
       </div>
       <form id="f">
+        <label>Student ID</label><input name="student_id" required autocomplete="username">
         <div id="memberFields">
-          <label>Mobile number</label><input name="phone" type="tel" placeholder="01XXXXXXXXX" autocomplete="tel">
+          <label class="mt">Mobile number <span class="muted" style="font-weight:400">(or your password if you registered without a mobile)</span></label>
+          <input name="secret" autocomplete="current-password" placeholder="01XXXXXXXXX">
         </div>
-        <label class="mt">Student ID</label><input name="student_id" required autocomplete="username">
         <div id="adminFields" hidden>
           <label class="mt">Password</label><input name="password" type="password" autocomplete="current-password">
         </div>
         <div class="error" id="err"></div>
         <button class="btn" style="width:100%">Login</button>
       </form>
-      <p class="small muted mt" id="hint">Members log in with the mobile number and student ID they registered with.
+      <p class="small muted mt" id="hint">Members log in with their student ID and the mobile number they registered with.
         No account yet? <a href="#/register">Register here</a>.</p>
     </div>`;
   const setMode = (m) => {
@@ -258,7 +263,7 @@ function loginPage() {
     app.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.mode === m));
     $('#memberFields').hidden = m !== 'member';
     $('#adminFields').hidden = m !== 'admin';
-    $('[name=phone]').required = m === 'member';
+    $('[name=secret]').required = m === 'member';
     $('[name=password]').required = m === 'admin';
     $('#hint').hidden = m !== 'member';
     $('#err').textContent = '';
@@ -269,7 +274,7 @@ function loginPage() {
     const fd = new FormData(e.target);
     const body = mode === 'admin'
       ? { type: 'admin', student_id: fd.get('student_id'), password: fd.get('password') }
-      : { type: 'member', student_id: fd.get('student_id'), phone: fd.get('phone') };
+      : { type: 'member', student_id: fd.get('student_id'), secret: fd.get('secret') };
     try {
       await api('/api/login', { method: 'POST', body });
       await loadMe(); location.hash = '#/members'; router();
@@ -288,9 +293,21 @@ function profileFields(u = {}, isNew = false) {
       <div><label>Full name <span class="req">*</span></label><input name="name" required value="${esc(u.name)}"></div>
       <div><label>Student ID <span class="req">*</span></label><input name="student_id" required value="${esc(u.student_id)}" ${isNew ? '' : 'disabled'}></div>
       <div><label>Batch / Session <span class="req">*</span></label><input name="batch" required placeholder="e.g. 2015 or 15th" value="${esc(u.batch)}"></div>
-      <div><label>Mobile number <span class="req">*</span></label><input name="phone" required type="tel" placeholder="01XXXXXXXXX" value="${esc(u.phone)}"></div>
+      <div><label>Mobile number <span class="muted" style="font-weight:400">(optional, used to log in)</span></label><input name="phone" type="tel" placeholder="01XXXXXXXXX" value="${esc(u.phone)}"></div>
       <div class="full"><label>Email</label><input name="email" type="email" value="${esc(u.email)}"></div>
     </div></fieldset>
+    <fieldset><legend>Contact &amp; social</legend><div class="grid">
+      <div><label>WhatsApp number</label><input name="whatsapp" type="tel" placeholder="01XXXXXXXXX or +8801…" value="${esc(u.whatsapp)}"></div>
+      <div><label>LinkedIn profile link</label><input name="linkedin" placeholder="linkedin.com/in/your-name" value="${esc(u.linkedin)}"></div>
+      <div class="full"><label>Facebook profile link</label><input name="facebook" placeholder="facebook.com/your.name" value="${esc(u.facebook)}"></div>
+    </div></fieldset>
+    <fieldset><legend>Emergency contact</legend>
+      <p class="small muted" style="margin:0 0 10px">Only you and the admins can see this.</p>
+      <div class="grid">
+        <div><label>Name &amp; relation</label><input name="emergency_name" placeholder="e.g. Karim (brother)" value="${esc(u.emergency_name)}"></div>
+        <div><label>Phone number</label><input name="emergency_phone" type="tel" placeholder="01XXXXXXXXX" value="${esc(u.emergency_phone)}"></div>
+      </div>
+    </fieldset>
     <fieldset><legend>Address</legend><div class="grid">
       <div class="full"><label>Present address</label><input name="address" value="${esc(u.address)}"></div>
       <div><label>District / City (or Country if abroad)</label><input name="district" placeholder="e.g. Dhaka" value="${esc(u.district)}"></div>
@@ -315,22 +332,36 @@ async function registerPage() {
     <div class="card mid">
       ${head('Alumni registration',
         first ? '<strong>You are the first person to register, so you will be the Super Admin.</strong> Super Admins log in with student ID + password.'
-          : `${esc(stats.max - stats.members)} places left. You will log in with your <strong>mobile number + student ID</strong>. An admin approves each new member.`)}
+          : `${esc(stats.max - stats.members)} places left. You will log in with your <strong>student ID + mobile number</strong> (or a password if you don't give a mobile). An admin approves each new member.`)}
       <form id="f">
         ${profileFields({}, true)}
         ${first ? `<fieldset><legend>Password</legend><div class="grid">
           <div><label>Password <span class="req">*</span></label><input name="password" type="password" minlength="8" required autocomplete="new-password"></div>
           <div><label>Confirm password <span class="req">*</span></label><input name="password2" type="password" minlength="8" required autocomplete="new-password"></div>
-        </div></fieldset>` : ''}
+        </div></fieldset>` : `<fieldset id="pwBox" hidden><legend>Password</legend>
+          <p class="small muted" style="margin:0 0 10px">You did not give a mobile number, so please choose a password. You will log in with your student ID + this password.</p>
+          <div class="grid">
+          <div><label>Password <span class="req">*</span></label><input name="password" type="password" minlength="6" autocomplete="new-password"></div>
+          <div><label>Confirm password <span class="req">*</span></label><input name="password2" type="password" minlength="6" autocomplete="new-password"></div>
+        </div></fieldset>`}
         <div class="error" id="err"></div>
         <button class="btn">Register</button>
       </form>
     </div>`;
   const form = $('#f');
   bindPhotoPreview(form);
+  // Members without a mobile number must choose a password.
+  const needPw = () => first || !form.phone.value.trim();
+  const syncPw = () => {
+    if (first) return;
+    const box = $('#pwBox'); box.hidden = !needPw();
+    form.password.required = form.password2.required = needPw();
+  };
+  form.phone.addEventListener('input', syncPw); syncPw();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (first && form.password.value !== form.password2.value) { $('#err').textContent = 'Passwords do not match'; return; }
+    if (needPw() && form.password.value !== form.password2.value) { $('#err').textContent = 'Passwords do not match'; return; }
+    if (!needPw()) { form.password.value = ''; form.password2.value = ''; }
     const btn = $('button.btn', form); btn.disabled = true; btn.textContent = 'Uploading…';
     try {
       const fd = await buildProfileForm(form);
@@ -418,14 +449,20 @@ async function memberPage(id) {
         <dl class="info">
           ${row('Student ID', esc(u.student_id))}
           ${row('Batch', esc(u.batch))}
-          ${row('Mobile', `<a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>`)}
+          ${row('Mobile', u.phone ? `<a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>` : '')}
+          ${row('WhatsApp', u.whatsapp ? extLink(waLink(u.whatsapp), u.whatsapp) : '')}
+          ${row('LinkedIn', u.linkedin ? extLink(u.linkedin, 'View LinkedIn profile') : '')}
+          ${row('Facebook', u.facebook ? extLink(u.facebook, 'View Facebook profile') : '')}
           ${row('Email', u.email ? `<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>` : '')}
           ${row('Address', esc(u.address))}
           ${row('District / City', esc(u.district))}
           ${row('Experience', u.experience ? esc(u.experience) + ' years' : '')}
+          ${row('Emergency contact', u.emergency_name || u.emergency_phone
+            ? `${esc(u.emergency_name)}${u.emergency_phone ? ` · <a href="tel:${esc(u.emergency_phone)}">${esc(u.emergency_phone)}</a>` : ''} <span class="small muted">(visible to admins only)</span>` : '')}
         </dl>
         ${u.bio ? `<p class="pre mt">${esc(u.bio)}</p>` : ''}
-        <div class="row mt"><a class="btn sm" href="tel:${esc(u.phone)}">Call</a>
+        <div class="row mt">${u.phone ? `<a class="btn sm" href="tel:${esc(u.phone)}">Call</a>` : ''}
+          ${u.whatsapp ? `<a class="btn sm ok" href="${esc(waLink(u.whatsapp))}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
           ${u.email ? `<a class="btn sm ghost" href="mailto:${esc(u.email)}">Email</a>` : ''}
           ${u.photo_id ? '<span class="small muted">Click the photo to see it full size</span>' : ''}</div>
       </div>
@@ -457,7 +494,7 @@ async function jobsPage() {
               <p class="pre">${esc(j.summary)}</p>
               <div class="row">
                 <a class="btn sm" href="/api/files/${esc(j.cv_id)}" target="_blank" rel="noopener">View CV</a>
-                <a class="btn sm ghost" href="tel:${esc(j.phone)}">Call ${esc(j.phone)}</a>
+                ${j.phone ? `<a class="btn sm ghost" href="tel:${esc(j.phone)}">Call ${esc(j.phone)}</a>` : ''}
                 ${j.user_id === me.id || isAdmin(me) ? `<button class="btn sm danger" data-del="${j.id}">Remove</button>` : ''}
               </div>
             </div>
@@ -583,10 +620,14 @@ async function profilePage() {
       <div class="row space">${head('My Profile')}<a href="#/member/${me.id}">View my public profile</a></div>
       <form id="f">
         ${profileFields(me)}
-        ${isAdmin(me) ? `<fieldset><legend>Change password (optional)</legend><div class="grid">
-          <div><label>Current password</label><input name="current_password" type="password" autocomplete="current-password"></div>
-          <div><label>New password</label><input name="new_password" type="password" minlength="8" autocomplete="new-password"></div>
-        </div></fieldset>` : '<p class="small muted">You log in with your mobile number + student ID. If you change your mobile number here, use the new number next time.</p>'}
+        <fieldset><legend>${me.has_password ? 'Change password (optional)' : 'Password (optional)'}</legend>
+          ${isAdmin(me) ? '' : `<p class="small muted" style="margin:0 0 10px">${me.has_password
+            ? 'You can log in with your student ID + mobile number or this password.'
+            : 'You log in with your student ID + mobile number. If you want to remove your mobile number, set a password first.'}</p>`}
+          <div class="grid">
+          ${me.has_password ? '<div><label>Current password</label><input name="current_password" type="password" autocomplete="current-password"></div>' : ''}
+          <div><label>New password</label><input name="new_password" type="password" minlength="${isAdmin(me) ? 8 : 6}" autocomplete="new-password"></div>
+        </div></fieldset>
         <div class="error" id="err"></div>
         <button class="btn">Save changes</button>
       </form>
@@ -624,7 +665,7 @@ async function adminPage() {
       if (u.role === 'member') b.push(`<button class="btn sm danger" data-act="del" data-id="${u.id}">Reject</button>`);
     }
     if (sup && u.id !== me.id) {
-      if (u.role !== 'member') b.push(`<button class="btn sm ghost" data-act="pw" data-id="${u.id}">Reset password</button>`);
+      if (u.role !== 'member' || !u.phone) b.push(`<button class="btn sm ghost" data-act="pw" data-id="${u.id}">Reset password</button>`);
       if (u.status === 'approved' && u.role !== 'super_admin') b.push(`<button class="btn sm danger" data-act="del" data-id="${u.id}">Delete</button>`);
     }
     return b.join(' ');

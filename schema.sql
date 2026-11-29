@@ -5,19 +5,24 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   student_id TEXT NOT NULL UNIQUE,
   batch TEXT NOT NULL,
-  phone TEXT NOT NULL UNIQUE,
+  phone TEXT UNIQUE,                       -- optional (NULL when not given)
   email TEXT,
-  password_hash TEXT NOT NULL DEFAULT '',  -- only admins have a password
+  password_hash TEXT NOT NULL DEFAULT '',  -- admins, and members without a mobile number
   salt TEXT NOT NULL DEFAULT '',
   address TEXT,
   district TEXT,
-  sector TEXT,          -- govt | private | business | abroad | higher_study | job_seeking | other
+  sector TEXT,          -- govt | private | business | abroad | higher_study | job_seeking | student | other
   profession TEXT,      -- engineer | teacher | researcher | officer | entrepreneur | other
   company TEXT,
   position TEXT,
   experience REAL DEFAULT 0,
   bio TEXT,
-  photo_id TEXT,        -- full-quality photo (files table)
+  whatsapp TEXT,
+  linkedin TEXT,
+  facebook TEXT,
+  emergency_name TEXT,
+  emergency_phone TEXT,
+  photo_id TEXT,        -- photo (file id; contents stored in KV)
   photo_thumb_id TEXT,  -- small copy for lists
   role TEXT NOT NULL DEFAULT 'member',     -- member | admin | super_admin (max 2)
   status TEXT NOT NULL DEFAULT 'pending',  -- pending | approved
@@ -35,7 +40,7 @@ CREATE TABLE IF NOT EXISTS files (
   owner_id INTEGER,
   mime TEXT NOT NULL,
   name TEXT,
-  data BLOB NOT NULL,
+  data BLOB NOT NULL,   -- empty for new files (contents are in KV); kept for older files
   created_at INTEGER NOT NULL
 );
 
