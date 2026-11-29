@@ -174,29 +174,59 @@ async function router() {
 window.addEventListener('hashchange', router);
 
 // ---------- pages ----------
+const ICONS = {
+  users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.4 0 4 1.5 4.6 4"/></svg>',
+  briefcase: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7M3 12.5h18"/></svg>',
+  megaphone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z"/><path d="M8 9h8M8 12.5h5"/></svg>',
+};
+
 async function homePage() {
-  let stats = { members: 0, max: 200 };
+  let stats = { members: 0, max: 200, batches: 0, sectors: {} };
   try { stats = await api('/api/stats'); } catch { /* ignore */ }
+  const total = Object.values(stats.sectors || {}).reduce((a, b) => a + b, 0);
+  const bars = Object.entries(SECTORS).map(([k, [name, col]]) => {
+    const n = (stats.sectors || {})[k] || 0;
+    const pct = total ? Math.round((n / total) * 100) : 0;
+    return `<div class="bar-row"><span class="bar-label">${esc(name)}</span>
+      <span class="bar"><span style="width:${pct}%;background:${col}"></span></span><span class="bar-n">${n}</span></div>`;
+  }).join('');
   app.innerHTML = `
     <section class="hero">
-      <div class="eyebrow">HSTU · Department of ECE</div>
-      <h1>Stay connected with your ECE batchmates</h1>
-      <p>The alumni network of the Department of Electronics and Communication Engineering, Hajee Mohammad Danesh
-        Science and Technology University. Find old friends, see where everyone works and help each other find jobs.</p>
-      <div class="row">
-        <a class="btn light" href="#/register">Register as alumni</a>
-        <a class="btn outline" href="#/login">Login</a>
+      <div class="hero-text">
+        <div class="eyebrow">HSTU · Department of ECE</div>
+        <h1>Stay connected with your ECE batchmates</h1>
+        <p>The alumni network of the Department of Electronics and Communication Engineering, Hajee Mohammad Danesh
+          Science and Technology University. Find old friends, see where everyone works and help each other grow.</p>
+        <div class="row">
+          <a class="btn light" href="#/register">Register as alumni</a>
+          <a class="btn outline" href="#/login">Login</a>
+        </div>
       </div>
-      <div class="hero-stats">
-        <div><b>${esc(stats.members)}</b><span>members joined</span></div>
-        <div><b>${esc(Math.max(0, stats.max - stats.members))}</b><span>places left</span></div>
+      <div class="hero-card">
+        <div class="hero-nums">
+          <div><b>${esc(stats.members)}</b><span>Members</span></div>
+          <div><b>${esc(stats.batches || 0)}</b><span>Batches</span></div>
+          <div><b>${esc(Math.max(0, stats.max - stats.members))}</b><span>Places left</span></div>
+        </div>
+        <h4>Where our alumni work</h4>
+        ${total ? bars : '<p class="muted small" style="margin:0">No approved members yet. Be the first to register!</p>'}
       </div>
     </section>
+
+    <h2 class="section-title">What you can do here</h2>
     <div class="features">
-      <div class="card feature"><span class="num">1</span><h3>Member directory</h3><p class="muted small">Search by name, mobile, student ID, address or company. Filter by batch, district, sector and profession.</p></div>
-      <div class="card feature"><span class="num">2</span><h3>Job requests</h3><p class="muted small">Looking for a job? Share your CV and a short summary so seniors can refer you.</p></div>
-      <div class="card feature"><span class="num">3</span><h3>Notice board</h3><p class="muted small">Reunions, events and department news in one place.</p></div>
-      <div class="card feature"><span class="num">4</span><h3>Group chat</h3><p class="muted small">Talk with all members. The latest 100 messages are kept.</p></div>
+      <div class="card feature c-blue"><span class="icon">${ICONS.users}</span><h3>Member directory</h3><p class="muted small">Search by name, mobile, student ID, address or company. Filter by batch, district, sector and profession.</p></div>
+      <div class="card feature c-amber"><span class="icon">${ICONS.briefcase}</span><h3>Job requests</h3><p class="muted small">Looking for a job? Share your CV and a short summary so seniors can refer you.</p></div>
+      <div class="card feature c-teal"><span class="icon">${ICONS.megaphone}</span><h3>Notice board</h3><p class="muted small">Reunions, events and department news in one place.</p></div>
+      <div class="card feature c-rose"><span class="icon">${ICONS.chat}</span><h3>Group chat</h3><p class="muted small">Talk with all members. The latest 100 messages are kept.</p></div>
+    </div>
+
+    <h2 class="section-title">How to join</h2>
+    <div class="steps">
+      <div class="step"><span>1</span><div><h3>Register</h3><p class="muted small">Fill in your details and add a photo. It takes two minutes.</p></div></div>
+      <div class="step"><span>2</span><div><h3>Get approved</h3><p class="muted small">An admin checks that you are an HSTU ECE graduate.</p></div></div>
+      <div class="step"><span>3</span><div><h3>Connect</h3><p class="muted small">Log in with your mobile number and student ID.</p></div></div>
     </div>`;
 }
 
@@ -347,15 +377,14 @@ async function membersPage() {
     const { members } = await api('/api/members?' + p);
     $('#count').textContent = `${members.length} member${members.length === 1 ? '' : 's'}`;
     $('#list').innerHTML = members.length ? members.map((u) => `
-      <a class="card member" href="#/member/${u.id}">
+      <a class="card member" href="#/member/${u.id}" style="--cover:${color(SECTORS, u.sector)}">
+        <div class="cover"></div>
         ${avatar(u)}
-        <div style="min-width:0">
-          ${roleTag(u)}
-          <h3>${esc(u.name)}</h3>
-          ${u.position || u.company ? `<p class="work">${esc(u.position)}${u.position && u.company ? ', ' : ''}${esc(u.company)}</p>` : ''}
-          <p>Batch ${esc(u.batch)}${u.district ? ` · ${esc(u.district)}` : ''}</p>
-          <div>${tag(SECTORS, u.sector)}${tag(PROFESSIONS, u.profession)}</div>
-        </div>
+        ${roleTag(u)}
+        <h3>${esc(u.name)}</h3>
+        ${u.position || u.company ? `<p class="work">${esc(u.position)}${u.position && u.company ? ', ' : ''}${esc(u.company)}</p>` : ''}
+        <p>Batch ${esc(u.batch)}${u.district ? ` · ${esc(u.district)}` : ''}</p>
+        <div class="tags">${tag(SECTORS, u.sector)}${tag(PROFESSIONS, u.profession)}</div>
       </a>`).join('') : '<div class="card empty" style="grid-column:1/-1">No members match your search.</div>';
   };
   $('#q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
@@ -374,14 +403,18 @@ async function memberPage(id) {
   const row = (k, v) => (v ? `<dt>${k}</dt><dd>${v}</dd>` : '');
   app.innerHTML = `
     <p><a href="#/members">← Back to members</a></p>
-    <div class="card profile">
-      <div>${avatar(u, 'lg clickable')}
-        <div class="small muted mt">${u.photo_id ? 'Click photo to enlarge' : ''}</div></div>
-      <div>
-        <h1>${esc(u.name)}</h1>
-        ${roleTag(u)}
-        <div class="muted" style="font-size:16px;margin-top:2px">${esc(u.position)}${u.position && u.company ? ', ' : ''}${esc(u.company)}</div>
-        <div>${tag(SECTORS, u.sector)}${tag(PROFESSIONS, u.profession)}</div>
+    <div class="card profile-card">
+      <div class="profile-cover"></div>
+      <div class="profile-top">
+        ${avatar(u, 'lg clickable')}
+        <div class="profile-name">
+          ${roleTag(u)}
+          <h1>${esc(u.name)}</h1>
+          <div class="muted" style="font-size:16px">${esc(u.position)}${u.position && u.company ? ', ' : ''}${esc(u.company)}</div>
+          <div>${tag(SECTORS, u.sector)}${tag(PROFESSIONS, u.profession)}</div>
+        </div>
+      </div>
+      <div class="profile-body">
         <dl class="info">
           ${row('Student ID', esc(u.student_id))}
           ${row('Batch', esc(u.batch))}
@@ -393,7 +426,8 @@ async function memberPage(id) {
         </dl>
         ${u.bio ? `<p class="pre mt">${esc(u.bio)}</p>` : ''}
         <div class="row mt"><a class="btn sm" href="tel:${esc(u.phone)}">Call</a>
-          ${u.email ? `<a class="btn sm ghost" href="mailto:${esc(u.email)}">Email</a>` : ''}</div>
+          ${u.email ? `<a class="btn sm ghost" href="mailto:${esc(u.email)}">Email</a>` : ''}
+          ${u.photo_id ? '<span class="small muted">Click the photo to see it full size</span>' : ''}</div>
       </div>
     </div>`;
 }

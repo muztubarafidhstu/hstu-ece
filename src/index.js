@@ -44,8 +44,12 @@ async function route(request, env, url) {
 
   // ---- public endpoints ----
   if (path === '/api/stats' && method === 'GET') {
+    // Public numbers for the home page (counts only, no personal data).
     const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first();
-    return json({ members: r.n, max: Number(env.MAX_MEMBERS || 200) });
+    const b = await env.DB.prepare("SELECT COUNT(DISTINCT batch) AS n FROM users WHERE status = 'approved'").first();
+    const { results } = await env.DB.prepare("SELECT sector, COUNT(*) AS n FROM users WHERE status = 'approved' GROUP BY sector").all();
+    const sectors = Object.fromEntries(results.map((x) => [x.sector, x.n]));
+    return json({ members: r.n, max: Number(env.MAX_MEMBERS || 200), batches: b.n, sectors });
   }
   if (path === '/api/register' && method === 'POST') return register(request, env);
   if (path === '/api/login' && method === 'POST') return login(request, env);
