@@ -273,7 +273,8 @@ function renderNav() {
     nav.innerHTML = '';
   } else {
     nav.innerHTML = link('#/members', 'Members') + link('#/teachers', 'Teachers') + link('#/explore', 'Explore') + link('#/jobs', 'Jobs') +
-      link('#/events', 'Events') + link('#/notices', 'Notices') + link('#/chat', 'Chat') + link('#/profile', 'My Profile') +
+      link('#/events', 'Events') + link('#/notices', 'Notices') + link('#/chat', 'Chat') +
+      (me.role === 'teacher' ? '' : link('#/profile', 'My Profile')) +
       (isAdmin(me) ? link('#/admin', 'Admin') : '');
   }
   $('#langBtn').addEventListener('click', () => {
@@ -817,6 +818,7 @@ async function chatPage() {
 
 async function profilePage() {
   await loadMe();
+  if (me.role === 'teacher') { location.hash = '#/teachers'; return; }
   app.innerHTML = `
     <div class="card mid">
       <div class="row space">${head('My Profile')}<a href="#/member/${me.id}">View my public profile</a></div>

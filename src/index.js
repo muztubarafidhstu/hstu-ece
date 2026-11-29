@@ -70,9 +70,9 @@ async function route(request, env, url) {
   // ---- public endpoints ----
   if (path === '/api/stats' && method === 'GET') {
     // Public numbers for the home page (counts only, no personal data).
-    const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first();
-    const b = await env.DB.prepare("SELECT COUNT(DISTINCT batch) AS n FROM users WHERE status = 'approved'").first();
-    const { results } = await env.DB.prepare("SELECT sector, COUNT(*) AS n FROM users WHERE status = 'approved' GROUP BY sector").all();
+    const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role != 'teacher'").first();
+    const b = await env.DB.prepare("SELECT COUNT(DISTINCT batch) AS n FROM users WHERE status = 'approved' AND role != 'teacher'").first();
+    const { results } = await env.DB.prepare("SELECT sector, COUNT(*) AS n FROM users WHERE status = 'approved' AND role != 'teacher' GROUP BY sector").all();
     const sectors = Object.fromEntries(results.map((x) => [x.sector, x.n]));
     return json({ members: r.n, max: Number(env.MAX_MEMBERS || 2000), batches: b.n, sectors });
   }
@@ -90,7 +90,7 @@ async function route(request, env, url) {
     const q = clean(url.searchParams.get('q'), 60);
     const batch = clean(url.searchParams.get('batch'), 20);
     if (q.length < 2 && !batch) return json({ results: [] });
-    const where = ["status = 'approved'"];
+    const where = ["status = 'approved'", "role != 'teacher'"];
     const args = [];
     if (q.length >= 2) { args.push(`%${q.replace(/[%_\\]/g, '\\$&')}%`); where.push(`name LIKE ?${args.length} ESCAPE '\\'`); }
     if (batch) { args.push(batch); where.push(`batch = ?${args.length}`); }
@@ -99,13 +99,13 @@ async function route(request, env, url) {
     return json({ results });
   }
   if (path === '/api/public/batches' && method === 'GET') {
-    const { results } = await env.DB.prepare("SELECT DISTINCT batch FROM users WHERE status = 'approved' AND batch != '' ORDER BY batch").all();
+    const { results } = await env.DB.prepare("SELECT DISTINCT batch FROM users WHERE status = 'approved' AND role != 'teacher' AND batch != '' ORDER BY batch").all();
     return json({ batches: results.map((r) => r.batch) });
   }
   // Public photos: only members' small photos and teachers' photos (nothing else is public).
   if ((m0 = path.match(/^\/api\/public\/photo\/([a-f0-9]{32})$/)) && method === 'GET') {
     const ok = await env.DB.prepare(
-      `SELECT 1 AS ok FROM users WHERE status = 'approved' AND photo_thumb_id = ?1
+      `SELECT 1 AS ok FROM users WHERE status = 'approved' AND role != 'teacher' AND photo_thumb_id = ?1
        UNION SELECT 1 FROM teachers WHERE photo_id = ?1 OR photo_thumb_id = ?1 LIMIT 1`).bind(m0[1]).first();
     if (!ok) fail(404, 'Not found');
     return serveFile(env, m0[1], url);
@@ -130,6 +130,12 @@ async function route(request, env, url) {
   if (path === '/api/teacher/me' && method === 'GET') {
     const t = await currentTeacher(request, env);
     if (!t) fail(401, 'Please log in');
+    // Teachers who logged in before member access existed: give them their member session now.
+    const u = await currentUser(request, env);
+    if (!u) {
+      const userId = await ensureTeacherAccount(env, t);
+      return teacherCookies({ teacher: { id: t.id, name: t.name, email: t.email } }, null, await newSession(env, userId));
+    }
     return json({ teacher: { id: t.id, name: t.name, email: t.email } });
   }
   if (path === '/api/teacher/me' && method === 'POST') {
@@ -161,7 +167,7 @@ async function route(request, env, url) {
 
   let m;
   if ((m = path.match(/^\/api\/members\/(\d+)$/)) && method === 'GET') {
-    const u = await env.DB.prepare("SELECT * FROM users WHERE id = ? AND status = 'approved'").bind(m[1]).first();
+    const u = await env.DB.prepare("SELECT * FROM users WHERE id = ? AND status = 'approved' AND role != 'teacher'").bind(m[1]).first();
     if (!u) fail(404, 'Member not found');
     return json({ user: publicUser(u, { viewer: me }) });
   }
@@ -257,6 +263,7 @@ async function route(request, env, url) {
     await env.DB.batch([
       env.DB.prepare('UPDATE teachers SET password_hash = ?, salt = ? WHERE id = ?').bind(hash, salt, t.id),
       env.DB.prepare('DELETE FROM teacher_sessions WHERE teacher_id = ?').bind(t.id),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE student_id = ?)').bind('teacher-' + t.id),
     ]);
     return json({ ok: true });
   }
@@ -272,17 +279,19 @@ async function route(request, env, url) {
         env.DB.prepare('DELETE FROM files WHERE id IN (?, ?)').bind(t.photo_id || '', t.photo_thumb_id || ''),
       ]);
       await deleteStored(env, [t.photo_id, t.photo_thumb_id]);
+      const acc = await env.DB.prepare('SELECT id FROM users WHERE student_id = ?').bind('teacher-' + t.id).first();
+      if (acc) await deleteUser(env, acc.id);
       return json({ ok: true });
     }
   }
 
   // ---- explore: batches and places ----
   if (path === '/api/explore' && method === 'GET') {
-    const batches = await env.DB.prepare("SELECT batch, COUNT(*) AS n FROM users WHERE status = 'approved' GROUP BY batch ORDER BY batch").all();
+    const batches = await env.DB.prepare("SELECT batch, COUNT(*) AS n FROM users WHERE status = 'approved' AND role != 'teacher' GROUP BY batch ORDER BY batch").all();
     const places = await env.DB.prepare(
-      "SELECT district AS place, COUNT(*) AS n FROM users WHERE status = 'approved' AND district != '' GROUP BY lower(district) ORDER BY n DESC, place LIMIT 100").all();
+      "SELECT district AS place, COUNT(*) AS n FROM users WHERE status = 'approved' AND role != 'teacher' AND district != '' GROUP BY lower(district) ORDER BY n DESC, place LIMIT 100").all();
     const homes = await env.DB.prepare(
-      "SELECT home_district AS place, COUNT(*) AS n FROM users WHERE status = 'approved' AND home_district != '' GROUP BY home_district ORDER BY n DESC, place LIMIT 100").all();
+      "SELECT home_district AS place, COUNT(*) AS n FROM users WHERE status = 'approved' AND role != 'teacher' AND home_district != '' GROUP BY home_district ORDER BY n DESC, place LIMIT 100").all();
     return json({ batches: batches.results, places: places.results, homes: homes.results });
   }
 
@@ -378,7 +387,7 @@ async function route(request, env, url) {
     const { results } = await env.DB.prepare(
       `SELECT id, name, student_id, batch, phone, email, whatsapp, linkedin, facebook, address, district, sector, profession,
          home_district, home_address, company, position, experience, bio, show_phone, show_whatsapp, show_email, show_address, emergency_name, emergency_phone, role, status, photo_id, created_at
-       FROM users ORDER BY batch, name`).all();
+       FROM users WHERE role != 'teacher' ORDER BY batch, name`).all();
     return json({ users: results });
   }
 
@@ -387,14 +396,14 @@ async function route(request, env, url) {
   if (path === '/api/admin/users' && method === 'GET') {
     requireAdmin(me);
     const { results } = await env.DB.prepare(
-      `SELECT id, name, student_id, batch, phone, email, role, status, photo_thumb_id, created_at FROM users
+      `SELECT id, name, student_id, batch, phone, email, role, status, photo_thumb_id, created_at FROM users WHERE role != 'teacher'
        ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, CASE role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, created_at DESC`).all();
     return json({ users: results, max_super: MAX_SUPER, max_admin: MAX_ADMIN });
   }
   if ((m = path.match(/^\/api\/admin\/users\/(\d+)$/))) {
     requireAdmin(me);
     const id = Number(m[1]);
-    const target = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
+    const target = await env.DB.prepare("SELECT * FROM users WHERE id = ? AND role != 'teacher'").bind(id).first();
     if (!target) fail(404, 'Member not found');
     const isSuper = me.role === 'super_admin';
 
@@ -481,11 +490,12 @@ async function route(request, env, url) {
 async function register(request, env) {
   const form = await request.formData();
   const max = Number(env.MAX_MEMBERS || 2000);
-  const count = (await env.DB.prepare('SELECT COUNT(*) AS n FROM users').first()).n;
+  const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role != 'teacher'").first()).n;
   if (count >= max) fail(403, `Registration is full (maximum ${max} members)`);
 
   const p = readProfile(form);
   requireFields(p, true);
+  if (/^teacher-/i.test(p.student_id)) fail(400, 'This student ID is not allowed');
 
   const dup = await env.DB.prepare('SELECT student_id, phone FROM users WHERE student_id = ? OR (phone IS NOT NULL AND phone = ?)')
     .bind(p.student_id, p.phone || '').first();
@@ -540,7 +550,8 @@ async function login(request, env) {
       env.DB.prepare('INSERT INTO teacher_sessions (token, teacher_id, expires_at) VALUES (?, ?, ?)')
         .bind(token, t.id, Date.now() + SESSION_DAYS * 86400 * 1000),
     ]);
-    return json({ ok: true, teacher: true }, 200, { 'set-cookie': cookie('tsid', token, SESSION_DAYS * 86400) });
+    const userId = await ensureTeacherAccount(env, t);
+    return teacherCookies({ ok: true, teacher: true }, token, await newSession(env, userId));
   }
   if (b.type === 'admin') {
     // Admin: student ID + password
@@ -560,6 +571,30 @@ async function login(request, env) {
   }
   const token = await newSession(env, u.id);
   return json({ ok: true }, 200, { 'set-cookie': cookie('sid', token, SESSION_DAYS * 86400) });
+}
+
+// Each teacher with a login also gets a hidden member account (role 'teacher') so they can use the member area:
+// directory, jobs, events, notices and chat. It never appears in alumni lists, counts or the admin page.
+async function ensureTeacherAccount(env, t) {
+  const sid = 'teacher-' + t.id;
+  const u = await env.DB.prepare('SELECT id FROM users WHERE student_id = ?').bind(sid).first();
+  if (u) {
+    await env.DB.prepare("UPDATE users SET name = ?, position = ?, photo_id = ?, photo_thumb_id = ?, role = 'teacher', status = 'approved' WHERE id = ?")
+      .bind(t.name, t.designation, t.photo_id, t.photo_thumb_id, u.id).run();
+    return u.id;
+  }
+  const r = await env.DB.prepare(
+    `INSERT INTO users (name, student_id, batch, phone, email, address, district, home_district, sector, profession, company, position,
+       photo_id, photo_thumb_id, role, status, created_at)
+     VALUES (?, ?, 'Teacher', NULL, ?, '', '', '', 'other', 'teacher', 'HSTU ECE Department', ?, ?, ?, 'teacher', 'approved', ?)`)
+    .bind(t.name, sid, t.email || '', t.designation, t.photo_id, t.photo_thumb_id, Date.now()).run();
+  return r.meta.last_row_id;
+}
+function teacherCookies(body, ttoken, utoken) {
+  return new Response(JSON.stringify(body), { headers: new Headers([
+    ['content-type', 'application/json; charset=utf-8'], ['cache-control', 'no-store'],
+    ...(ttoken ? [['set-cookie', cookie('tsid', ttoken, SESSION_DAYS * 86400)]] : []),
+    ['set-cookie', cookie('sid', utoken, SESSION_DAYS * 86400)]]) });
 }
 
 async function currentTeacher(request, env) {
@@ -697,6 +732,7 @@ function requireFields(p, isNew) {
 }
 
 async function updateProfile(request, env, me) {
+  if (me.role === 'teacher') fail(403, "Teachers edit their information in Teachers' Corner");
   const form = await request.formData();
   const p = readProfile(form);
   requireFields(p, false);
@@ -740,7 +776,7 @@ async function updateProfile(request, env, me) {
 async function listMembers(env, url, me) {
   const admin = ADMIN_ROLES.includes(me.role); // admins search and see everything, even hidden numbers
   const q = clean(url.searchParams.get('q'), 100);
-  const where = ["status = 'approved'"];
+  const where = ["status = 'approved'", "role != 'teacher'"];
   const args = [];
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
@@ -760,9 +796,9 @@ async function listMembers(env, url, me) {
 }
 
 async function filters(env) {
-  const batches = await env.DB.prepare("SELECT DISTINCT batch FROM users WHERE status='approved' AND batch != '' ORDER BY batch").all();
-  const districts = await env.DB.prepare("SELECT DISTINCT district FROM users WHERE status='approved' AND district != '' ORDER BY district").all();
-  const homes = await env.DB.prepare("SELECT DISTINCT home_district FROM users WHERE status='approved' AND home_district != '' ORDER BY home_district").all();
+  const batches = await env.DB.prepare("SELECT DISTINCT batch FROM users WHERE status='approved' AND role != 'teacher' AND batch != '' ORDER BY batch").all();
+  const districts = await env.DB.prepare("SELECT DISTINCT district FROM users WHERE status='approved' AND role != 'teacher' AND district != '' ORDER BY district").all();
+  const homes = await env.DB.prepare("SELECT DISTINCT home_district FROM users WHERE status='approved' AND role != 'teacher' AND home_district != '' ORDER BY home_district").all();
   return json({
     batches: batches.results.map((r) => r.batch),
     districts: districts.results.map((r) => r.district),
@@ -909,6 +945,8 @@ async function saveTeacher(request, env, old, selfEdit = false) {
       await deleteStored(env, [old.photo_id, old.photo_thumb_id]);
     }
   }
+  const acc = await env.DB.prepare('SELECT id FROM users WHERE student_id = ?').bind('teacher-' + id).first();
+  if (acc) await ensureTeacherAccount(env, await env.DB.prepare('SELECT * FROM teachers WHERE id = ?').bind(id).first());
   return json({ ok: true, id });
 }
 
