@@ -341,3 +341,5 @@ img.teacher-photo { cursor: zoom-in; }
 .teacher .designation { color: var(--accent-2); font-weight: 600; font-size: 14px; margin-bottom: 6px; }
 .teacher p { margin: 0 0 8px; }
 @media (max-width: 420px) { .teachers { grid-template-columns: 1fr; } }
+.import-box { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; border-left: 4px solid var(--accent); }
+.import-box > div { flex: 1; min-width: 240px; }

@@ -87,6 +87,7 @@ const BN = {
   'Search by name or batch. Log in to see full profiles.': 'নাম বা ব্যাচ দিয়ে খুঁজুন। পূর্ণ প্রোফাইল দেখতে লগইন করুন।', 'Search': 'খুঁজুন',
   'Current teachers': 'বর্তমান শিক্ষক', 'Former teachers': 'সাবেক শিক্ষক', '🔒 Log in to see more': '🔒 আরও দেখতে লগইন করুন',
   'Want to see more?': 'আরও দেখতে চান?', 'Profile': 'প্রোফাইল', 'Edit': 'সম্পাদনা',
+  'Import teachers': 'শিক্ষকদের তথ্য আনুন', 'Import teachers from the HSTU website': 'HSTU ওয়েবসাইট থেকে শিক্ষকদের তথ্য আনুন',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -1305,6 +1306,11 @@ async function teachersPage(arg) {
       <a href="#/teachers" class="${tab === 'current' ? 'on' : ''}">Current teachers</a>
       <a href="#/teachers/former" class="${tab === 'former' ? 'on' : ''}">Former teachers</a>
     </div>
+    ${sup ? `<div class="card import-box">
+      <div><b>Import teachers from the HSTU website</b>
+        <div class="small muted">Adds the ECE faculty members (photo, designation, research area, email) listed on hstu.ac.bd/cse/ece. Teachers already in the list are skipped.</div></div>
+      <button class="btn sm accent" id="tImport">Import teachers</button><span class="small muted" id="tImportStatus"></span>
+    </div>` : ''}
     ${sup ? `<details class="card add-box" id="tBox"><summary id="tSummary">+ Add a teacher</summary>
       <form id="tf" class="mt"><input type="hidden" name="id">
         <div class="grid">
@@ -1343,6 +1349,27 @@ async function teachersPage(arg) {
     fill(teachers.find((t) => String(t.id) === b.dataset.edit)); $('#tBox').open = true; window.scrollTo(0, 0);
   }));
   $('#tCancel').addEventListener('click', () => fill(null));
+  $('#tImport').addEventListener('click', async () => {
+    const btn = $('#tImport'), status = (t) => { $('#tImportStatus').textContent = t; };
+    btn.disabled = true;
+    try {
+      const { teachers: list } = await (await fetch('/teachers/hstu-teachers.json')).json();
+      const have = new Set(teachers.map((t) => t.name.trim().toLowerCase()));
+      const todo = list.filter((t) => !have.has(t.name.trim().toLowerCase()));
+      for (let i = 0; i < todo.length; i++) {
+        const t = todo[i];
+        status(`Adding ${i + 1} of ${todo.length}: ${t.name}…`);
+        const fd = new FormData();
+        for (const k of ['name', 'designation', 'research', 'email', 'profile_url', 'sort_order']) fd.append(k, t[k] ?? '');
+        fd.append('status', 'current');
+        const img = await fetch(t.photo);
+        if (img.ok) { const { full, thumb } = await makePhotos(await img.blob()); fd.append('photo', full, 'photo.jpg'); fd.append('photo_thumb', thumb, 'thumb.jpg'); }
+        await api('/api/teachers', { method: 'POST', form: fd });
+      }
+      toast(todo.length ? `${todo.length} teachers added` : 'All teachers are already in the list');
+      teachersPage(arg);
+    } catch (err) { status(err.message); btn.disabled = false; }
+  });
   app.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('Remove this teacher from the list?')) return;
     await api('/api/teachers/' + b.dataset.del, { method: 'DELETE' }); teachersPage(arg);

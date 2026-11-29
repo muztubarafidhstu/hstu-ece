@@ -1,0 +1,96 @@
+{
+ "source": "https://hstu.ac.bd/cse/ece",
+ "fetched": "2026-11-29",
+ "teachers": [
+  {
+   "name": "Dr. Md. Mahabub Hossain",
+   "designation": "Professor",
+   "research": "Smart Sensors; Robotics; Embedded Systems; Automations; Microsystems; Microfabrication; MEMS",
+   "email": "mahabub@hstu.ac.bd",
+   "profile_url": "https://hstu.ac.bd/teacher/mahabub",
+   "photo": "/teachers/mahabub.jpg",
+   "sort_order": 1
+  },
+  {
+   "name": "Md. Mehedi Islam",
+   "designation": "Professor & Chairman",
+   "research": "IoT, Renewable Energy",
+   "email": "mehedi@hstu.ac.bd",
+   "profile_url": "https://hstu.ac.bd/teacher/mehedi",
+   "photo": "/teachers/mehedi.jpg",
+   "sort_order": 2
+  },
+  {
+   "name": "Dr. Md. Dulal Haque",
+   "designation": "Professor",
+   "research": "AI-driven Optolectronics Sensor Parameter Optimization, AI-integrated Non-destructive Spectroscopy, IoT Devices, Machine Learning, and Deep Learning for Real-time Data Processing",
+   "email": "dhaque@hstu.ac.bd",
+   "profile_url": "https://hstu.ac.bd/teacher/dulal",
+   "photo": "/teachers/dulal.jpg",
+   "sort_order": 3
+  },
+  {
+   "name": "Sumonto Sarker",
+   "designation": "Professor",
+   "research": "Underwater Target tracking, Wireless and mobile communication, sensor network",
+   "email": "sumonto@hstu.ac.bd",
+   "profile_url": "https://hstu.ac.bd/teacher/sumonto",
+   "photo": "/teachers/sumonto.jpg",
+   "sort_order": 4
+  },
+  {
+   "name": "Dr. Nasrin Sultana",
+   "designation": "Professor",
+   "research": "Mode locked fiber lasers, photonics measurement and Sensing, Optical Fiber Communication",
+   "email": "nasrinsultana@hstu.ac.bd",
+   "profile_url": "https://hstu.ac.bd/teacher/nasrin",
+   "photo": "/teachers/nasrin.jpg",
+   "sort_order": 5
+  },
+  {
+   "name": "Dr. Tangina Sultana",
+   "designation": "Professor",
+   "research": "Graph Mining, Big Data, Wireless Communication, IoT, Edge Computing, Networking and Security and Machine Learning",
+   "email": "dristy.043@gmail.com",
+   "profile_url": "https://hstu.ac.bd/teacher/tangina",
+   "photo": "/teachers/tangina.jpg",
+   "sort_order": 6
+  },
+  {
+   "name": "Md. Abubakar Siddik",
+   "designation": "Associate Professor",
+   "research": "Communication Protocols, Performance Evaluation, Mathematical Modeling, Network Simulation",
+   "email": "siddik.ece@hstu.ac.bd",
+   "profile_url": "https://hstu.ac.bd/teacher/abubakar",
+   "photo": "/teachers/abubakar.jpg",
+   "sort_order": 7
+  },
+  {
+   "name": "Jannatun Ferdous",
+   "designation": "Associate Professor",
+   "research": "Wireless Communication, Photonics Sensor",
+   "email": "jannatun.tee@gmail.com",
+   "profile_url": "https://hstu.ac.bd/teacher/jannatun",
+   "photo": "/teachers/jannatun.jpg",
+   "sort_order": 8
+  },
+  {
+   "name": "Md. Kamal Hossain",
+   "designation": "Associate Professor",
+   "research": "High Voltage Engineering, Lightning Protection and Electromagnetic Effects, Computational Electromagnetics, Renewable Energy and Smart Grid Technologies, and Numerical Modeling and FEM",
+   "email": "kamal.ece@hstu.ac.bd",
+   "profile_url": "https://hstu.ac.bd/teacher/kamal_hossain",
+   "photo": "/teachers/kamal_hossain.jpg",
+   "sort_order": 9
+  },
+  {
+   "name": "Md. Selim Hossain",
+   "designation": "Assistant Professor",
+   "research": "IoT, Blockchain, Photonics Sensor, Machine Learning, Antenna Design, Robotics",
+   "email": "selim.ece@tch.hstu.ac.bd",
+   "profile_url": "https://hstu.ac.bd/teacher/selim",
+   "photo": "/teachers/selim.jpg",
+   "sort_order": 10
+  }
+ ]
+}
