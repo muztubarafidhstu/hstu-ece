@@ -5,6 +5,9 @@ const SESSION_DAYS = 30;
 const PHOTO_MAX = 700 * 1024;        // profile photo (~1200 px, resized in the browser)
 const THUMB_MAX = 150 * 1024;        // small copy for lists, chat, etc.
 const MAX_SUPER = 5;                 // maximum number of super admins
+// ECE Club, HSTU on Facebook (used until a super admin saves other links on the Admin page)
+const DEFAULT_FB_PAGE = 'https://www.facebook.com/ececlubhstu';
+const DEFAULT_FB_GROUP = 'https://www.facebook.com/groups/ececlubhstu';
 const MAX_ADMIN = 20;                // maximum number of (normal) admins
 // The 64 districts of Bangladesh, plus an option for members living abroad.
 const DISTRICTS = ['Bagerhat', 'Bandarban', 'Barguna', 'Barishal', 'Bhola', 'Bogura', 'Brahmanbaria', 'Chandpur',
@@ -102,7 +105,7 @@ async function route(request, env, url) {
   if (path === '/api/public/links' && method === 'GET') {
     const { results } = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('fb_page', 'fb_group')").all();
     const o = Object.fromEntries(results.map((r) => [r.key, r.value]));
-    return json({ fb_page: o.fb_page || '', fb_group: o.fb_group || '' }, 200, { 'cache-control': 'public, max-age=300' });
+    return json({ fb_page: o.fb_page || DEFAULT_FB_PAGE, fb_group: o.fb_group || DEFAULT_FB_GROUP }, 200, { 'cache-control': 'public, max-age=300' });
   }
   if (path === '/api/public/batches' && method === 'GET') {
     const { results } = await env.DB.prepare("SELECT DISTINCT batch FROM users WHERE status = 'approved' AND role != 'teacher' AND batch != '' ORDER BY batch").all();
@@ -305,7 +308,7 @@ async function route(request, env, url) {
   if (path === '/api/settings' && method === 'GET') {
     const { results } = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('whatsapp_group', 'fb_page', 'fb_group')").all();
     const o = Object.fromEntries(results.map((r) => [r.key, r.value]));
-    return json({ whatsapp_group: o.whatsapp_group || '', fb_page: o.fb_page || '', fb_group: o.fb_group || '' });
+    return json({ whatsapp_group: o.whatsapp_group || '', fb_page: o.fb_page || DEFAULT_FB_PAGE, fb_group: o.fb_group || DEFAULT_FB_GROUP });
   }
   if (path === '/api/admin/settings' && method === 'POST') {
     if (me.role !== 'super_admin') fail(403, 'Only a super admin can do this');

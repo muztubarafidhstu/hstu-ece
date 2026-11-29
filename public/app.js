@@ -587,7 +587,7 @@ async function membersPage() {
   const opt = (arr) => arr.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
   app.innerHTML = `
     ${head('Members')}
-    ${waBanner(settings.whatsapp_group)}
+    ${fbLinks()}
     <div class="filters">
       <div class="search"><input id="q" placeholder="Search name, mobile, student ID, address, company…"></div>
       <select id="batch"><option value="">All batches</option>${opt(f.batches)}</select>
