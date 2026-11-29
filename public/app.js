@@ -10,6 +10,14 @@ const PROFESSIONS = {
   engineer: ['Engineer', '#22d3ee'], teacher: ['Teacher', '#f472b6'], researcher: ['Researcher', '#a78bfa'],
   officer: ['Officer / Admin', '#34d399'], entrepreneur: ['Entrepreneur', '#fb923c'], other: ['Other', '#94a3b8'],
 };
+const DISTRICTS = ['Bagerhat', 'Bandarban', 'Barguna', 'Barishal', 'Bhola', 'Bogura', 'Brahmanbaria', 'Chandpur',
+  'Chapai Nawabganj', 'Chattogram', 'Chuadanga', "Cox's Bazar", 'Cumilla', 'Dhaka', 'Dinajpur', 'Faridpur', 'Feni',
+  'Gaibandha', 'Gazipur', 'Gopalganj', 'Habiganj', 'Jamalpur', 'Jashore', 'Jhalokathi', 'Jhenaidah', 'Joypurhat',
+  'Khagrachhari', 'Khulna', 'Kishoreganj', 'Kurigram', 'Kushtia', 'Lakshmipur', 'Lalmonirhat', 'Madaripur', 'Magura',
+  'Manikganj', 'Meherpur', 'Moulvibazar', 'Munshiganj', 'Mymensingh', 'Naogaon', 'Narail', 'Narayanganj', 'Narsingdi',
+  'Natore', 'Netrokona', 'Nilphamari', 'Noakhali', 'Pabna', 'Panchagarh', 'Patuakhali', 'Pirojpur', 'Rajbari',
+  'Rajshahi', 'Rangamati', 'Rangpur', 'Satkhira', 'Shariatpur', 'Sherpur', 'Sirajganj', 'Sunamganj', 'Sylhet',
+  'Tangail', 'Thakurgaon', 'Outside Bangladesh'];
 const ROLE_LABEL = { super_admin: 'Super Admin', admin: 'Admin', member: 'Member' };
 const isAdmin = (u) => u && (u.role === 'admin' || u.role === 'super_admin');
 const isSuper = (u) => u && u.role === 'super_admin';
@@ -71,6 +79,10 @@ const BN = {
   'Vacancies shared by our alumni. Know a job at your company? Post it here and help a junior.': 'অ্যালামনাইদের শেয়ার করা চাকরির সুযোগ। আপনার অফিসে সুযোগ থাকলে এখানে পোস্ট করে জুনিয়রদের সাহায্য করুন।',
   'Members looking for a job post their CV here. If you can refer someone, contact them directly.': 'যারা চাকরি খুঁজছেন তারা এখানে সিভি দেন। রেফার করতে পারলে সরাসরি যোগাযোগ করুন।',
   'Thank you for registering,': 'রেজিস্ট্রেশনের জন্য ধন্যবাদ,', 'Full-time': 'ফুল-টাইম', 'Part-time': 'পার্ট-টাইম',
+  'Present address': 'বর্তমান ঠিকানা', 'Permanent address (home town)': 'স্থায়ী ঠিকানা (নিজ জেলা)', 'District': 'জেলা',
+  'City / area details': 'শহর / এলাকার বিবরণ', 'Home district': 'নিজ জেলা', 'Village / upazila / details': 'গ্রাম / উপজেলা / বিবরণ',
+  'Home town': 'নিজ এলাকা', 'Where our alumni live now': 'অ্যালামনাইরা এখন কোথায় থাকেন', 'Home districts': 'নিজ জেলা',
+  'Present district: all': 'বর্তমান জেলা: সব', 'Home district: all': 'নিজ জেলা: সব', 'present districts': 'বর্তমান জেলা',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -214,7 +226,18 @@ function bindPhotoPreview(form) {
   });
 }
 
+function checkDistricts(form) {
+  for (const name of ['district', 'home_district']) {
+    const el = form[name]; if (!el) continue;
+    const v = el.value.trim();
+    const match = DISTRICTS.find((d) => d.toLowerCase() === v.toLowerCase());
+    if (v && !match) { el.focus(); throw new Error(`"${v}" is not in the district list. Please choose one from the list.`); }
+    if (match) el.value = match;
+  }
+}
+
 async function buildProfileForm(form) {
+  checkDistricts(form);
   const fd = new FormData(form);
   const photo = $('input[name=photo]', form)?.files[0];
   fd.delete('photo');
@@ -230,15 +253,18 @@ async function buildProfileForm(form) {
 function renderNav() {
   const hash = location.hash || '#/';
   const link = (h, text) => `<a href="${h}" class="${hash.startsWith(h) && h !== '#/' ? 'active' : ''}">${text}</a>`;
-  const extra = `<button class="lang-btn" id="langBtn" data-notr>${LANG === 'bn' ? 'English' : 'বাংলা'}</button>`;
+  const util = $('#util');
+  util.innerHTML = `<a href="#/app">Download app</a><span class="sep"></span>
+    <button class="lang-btn" id="langBtn" data-notr>${LANG === 'bn' ? 'English' : 'বাংলা'}</button>
+    ${me ? `<span class="sep"></span><span class="who" data-notr>${esc(me.name)}</span><button id="logoutBtn">Logout</button>` : ''}`;
   if (!me) {
-    nav.innerHTML = link('#/login', 'Login') + `<a href="#/register" class="cta">Register</a>` + extra;
+    nav.innerHTML = link('#/login', 'Login') + `<a href="#/register" class="cta">Register</a>`;
   } else if (me.status !== 'approved') {
-    nav.innerHTML = `<button id="logoutBtn">Logout</button>` + extra;
+    nav.innerHTML = '';
   } else {
     nav.innerHTML = link('#/members', 'Members') + link('#/explore', 'Explore') + link('#/jobs', 'Jobs') +
       link('#/events', 'Events') + link('#/notices', 'Notices') + link('#/chat', 'Chat') + link('#/profile', 'My Profile') +
-      (isAdmin(me) ? link('#/admin', 'Admin') : '') + `<button id="logoutBtn">Logout</button>` + extra;
+      (isAdmin(me) ? link('#/admin', 'Admin') : '');
   }
   $('#langBtn').addEventListener('click', () => {
     try { localStorage.setItem('lang', LANG === 'bn' ? 'en' : 'bn'); } catch { /* ignore */ }
@@ -291,6 +317,19 @@ const ICONS = {
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 15a2 2 0 0 1-2 2H8l-4 3V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2Z"/><path d="M8 9h8M8 12.5h5"/></svg>',
 };
 
+// Static line-art for the hero: circuit traces, a microchip and a radio tower (ECE themes), drawn very faintly.
+const HERO_LINES = `<svg class="hero-lines" viewBox="0 0 600 400" aria-hidden="true" preserveAspectRatio="xMaxYMid slice">
+  <g fill="none" stroke="#ffffff" stroke-opacity=".12" stroke-width="1.5">
+    <path d="M0 80h120l30 30h90M240 110v60l25 25h110M120 260h90l30-30h60M300 230v80M0 330h160l20-20h140l20 20h260"/>
+    <path d="M380 195h90l25-25h105M470 195v70l20 20h110M420 60v50M420 60h60l20-20h100"/>
+    <rect x="300" y="150" width="80" height="80" rx="8"/>
+    <path d="M315 150v-12M330 150v-12M345 150v-12M360 150v-12M315 242v-12M330 242v-12M345 242v-12M360 242v-12M300 165h-12M300 190h-12M300 215h-12M392 165h-12M392 190h-12M392 215h-12"/>
+    <path d="M520 300l-18 70M520 300l18 70M508 345h24"/>
+    <path d="M500 290a28 28 0 0 1 40 0M490 280a42 42 0 0 1 60 0M480 270a56 56 0 0 1 80 0"/>
+  </g>
+  <g fill="#c8952e" fill-opacity=".55"><circle cx="240" cy="110" r="4"/><circle cx="470" cy="195" r="4"/><circle cx="300" cy="310" r="4"/><circle cx="420" cy="60" r="4"/><circle cx="520" cy="300" r="4"/></g>
+</svg>`;
+
 async function homePage() {
   let stats = { members: 0, max: 2000, batches: 0, sectors: {} };
   try { stats = await api('/api/stats'); } catch { /* ignore */ }
@@ -303,6 +342,7 @@ async function homePage() {
   }).join('');
   app.innerHTML = `
     <section class="hero">
+      ${HERO_LINES}
       <div class="hero-text">
         <div class="eyebrow">HSTU · Department of ECE</div>
         <h1>Stay connected with your ECE batchmates</h1>
@@ -359,7 +399,7 @@ function loginPage() {
       <form id="f">
         <label>Student ID</label><input name="student_id" required autocomplete="username">
         <div id="memberFields">
-          <label class="mt">Mobile number <span class="muted" style="font-weight:400">(or your password if you registered without a mobile)</span></label>
+          <label class="mt">Mobile number</label>
           <input name="secret" autocomplete="current-password" placeholder="01XXXXXXXXX">
         </div>
         <div id="adminFields" hidden>
@@ -412,9 +452,24 @@ function profileFields(u = {}, isNew = false) {
       <div><label>Full name <span class="req">*</span></label><input name="name" required value="${esc(u.name)}"></div>
       <div><label>Student ID <span class="req">*</span></label><input name="student_id" required value="${esc(u.student_id)}" ${isNew ? '' : 'disabled'}></div>
       <div><label>Batch / Session <span class="req">*</span></label><input name="batch" required placeholder="e.g. 2015 or 15th" value="${esc(u.batch)}"></div>
-      <div><label>Mobile number <span class="muted" style="font-weight:400">(optional, used to log in)</span></label><input name="phone" type="tel" placeholder="01XXXXXXXXX" value="${esc(u.phone)}"></div>
+      <div><label>Mobile number <span class="req">*</span></label><input name="phone" type="tel" required placeholder="01XXXXXXXXX" value="${esc(u.phone)}"></div>
       <div class="full"><label>Email</label><input name="email" type="email" value="${esc(u.email)}"></div>
     </div></fieldset>
+    <fieldset><legend>Present address</legend><div class="grid">
+      <div><label>District <span class="req">*</span></label>
+        <input name="district" list="districtList" required autocomplete="off" placeholder="Type to search, e.g. Dhaka" value="${esc(u.district)}"></div>
+      <div><label>City / area details <span class="req">*</span></label>
+        <input name="address" required maxlength="300" placeholder="e.g. Mirpur 10, Dhaka · or Munich, Germany" value="${esc(u.address)}"></div>
+    </div></fieldset>
+    <fieldset><legend>Permanent address (home town)</legend><div class="grid">
+      <div><label>Home district <span class="req">*</span></label>
+        <input name="home_district" list="districtList" required autocomplete="off" placeholder="Type to search, e.g. Dinajpur" value="${esc(u.home_district)}"></div>
+      <div><label>Village / upazila / details</label>
+        <input name="home_address" maxlength="300" placeholder="e.g. Birganj, Dinajpur" value="${esc(u.home_address)}"></div>
+    </div>
+    <datalist id="districtList">${DISTRICTS.map((d) => `<option value="${esc(d)}"></option>`).join('')}</datalist>
+    <p class="small muted" style="margin:8px 0 0">Living abroad? Choose <b>Outside Bangladesh</b> and write the city and country in the details box.</p>
+    </fieldset>
     <fieldset><legend>Contact &amp; social</legend><div class="grid">
       <div><label>WhatsApp number</label><input name="whatsapp" type="tel" placeholder="01XXXXXXXXX or +8801…" value="${esc(u.whatsapp)}"></div>
       <div><label>LinkedIn profile link</label><input name="linkedin" placeholder="linkedin.com/in/your-name" value="${esc(u.linkedin)}"></div>
@@ -434,10 +489,6 @@ function profileFields(u = {}, isNew = false) {
         <div><label>Phone number</label><input name="emergency_phone" type="tel" placeholder="01XXXXXXXXX" value="${esc(u.emergency_phone)}"></div>
       </div>
     </fieldset>
-    <fieldset><legend>Address</legend><div class="grid">
-      <div class="full"><label>Present address</label><input name="address" value="${esc(u.address)}"></div>
-      <div><label>District / City (or Country if abroad)</label><input name="district" placeholder="e.g. Dhaka" value="${esc(u.district)}"></div>
-    </div></fieldset>
     <fieldset><legend>Career</legend><div class="grid">
       <div><label>Job sector</label><select name="sector">${options(SECTORS, u.sector || 'private')}</select></div>
       <div><label>Profession</label><select name="profession">${options(PROFESSIONS, u.profession || 'engineer')}</select></div>
@@ -458,36 +509,22 @@ async function registerPage() {
     <div class="card mid">
       ${head('Alumni registration',
         first ? '<strong>You are the first person to register, so you will be the Super Admin.</strong> Super Admins log in with student ID + password.'
-          : `${esc(stats.max - stats.members)} places left. You will log in with your <strong>student ID + mobile number</strong> (or a password if you don't give a mobile). An admin approves each new member.`)}
+          : `${esc(stats.max - stats.members)} places left. You will log in with your <strong>student ID + mobile number</strong>. An admin approves each new member.`)}
       <form id="f">
         ${profileFields({}, true)}
         ${first ? `<fieldset><legend>Password</legend><div class="grid">
           <div><label>Password <span class="req">*</span></label><input name="password" type="password" minlength="8" required autocomplete="new-password"></div>
           <div><label>Confirm password <span class="req">*</span></label><input name="password2" type="password" minlength="8" required autocomplete="new-password"></div>
-        </div></fieldset>` : `<fieldset id="pwBox" hidden><legend>Password</legend>
-          <p class="small muted" style="margin:0 0 10px">You did not give a mobile number, so please choose a password. You will log in with your student ID + this password.</p>
-          <div class="grid">
-          <div><label>Password <span class="req">*</span></label><input name="password" type="password" minlength="6" autocomplete="new-password"></div>
-          <div><label>Confirm password <span class="req">*</span></label><input name="password2" type="password" minlength="6" autocomplete="new-password"></div>
-        </div></fieldset>`}
+        </div></fieldset>` : ''}
         <div class="error" id="err"></div>
         <button class="btn">Register</button>
       </form>
     </div>`;
   const form = $('#f');
   bindPhotoPreview(form);
-  // Members without a mobile number must choose a password.
-  const needPw = () => first || !form.phone.value.trim();
-  const syncPw = () => {
-    if (first) return;
-    const box = $('#pwBox'); box.hidden = !needPw();
-    form.password.required = form.password2.required = needPw();
-  };
-  form.phone.addEventListener('input', syncPw); syncPw();
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (needPw() && form.password.value !== form.password2.value) { $('#err').textContent = 'Passwords do not match'; return; }
-    if (!needPw()) { form.password.value = ''; form.password2.value = ''; }
+    if (first && form.password.value !== form.password2.value) { $('#err').textContent = 'Passwords do not match'; return; }
     const btn = $('button.btn', form); btn.disabled = true; btn.textContent = 'Uploading…';
     try {
       const fd = await buildProfileForm(form);
@@ -517,7 +554,8 @@ async function membersPage() {
     <div class="filters">
       <div class="search"><input id="q" placeholder="Search name, mobile, student ID, address, company…"></div>
       <select id="batch"><option value="">All batches</option>${opt(f.batches)}</select>
-      <select id="district"><option value="">All districts</option>${opt(f.districts)}</select>
+      <select id="district"><option value="">Present district: all</option>${opt(f.districts)}</select>
+      <select id="home_district"><option value="">Home district: all</option>${opt(f.home_districts || [])}</select>
       <select id="profession">${options(PROFESSIONS, '', 'All professions')}</select>
     </div>
     <div class="chips" id="sectors">
@@ -530,14 +568,14 @@ async function membersPage() {
   let timer;
   const load = async () => {
     const p = new URLSearchParams();
-    for (const id of ['q', 'batch', 'district', 'profession']) { const v = $('#' + id).value.trim(); if (v) p.set(id, v); }
+    for (const id of ['q', 'batch', 'district', 'home_district', 'profession']) { const v = $('#' + id).value.trim(); if (v) p.set(id, v); }
     if (sector) p.set('sector', sector);
     const { members } = await api('/api/members?' + p);
     $('#count').textContent = `${members.length} member${members.length === 1 ? '' : 's'}`;
     $('#list').innerHTML = members.length ? members.map(memberCard).join('') : '<div class="card empty" style="grid-column:1/-1">No members match your search.</div>';
   };
   $('#q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
-  for (const id of ['batch', 'district', 'profession']) $('#' + id).addEventListener('change', load);
+  for (const id of ['batch', 'district', 'home_district', 'profession']) $('#' + id).addEventListener('change', load);
   $('#sectors').addEventListener('click', (e) => {
     const b = e.target.closest('.chip'); if (!b) return;
     sector = b.dataset.v;
@@ -575,8 +613,8 @@ async function memberPage(id) {
           ${row('LinkedIn', u.linkedin ? extLink(u.linkedin, 'View LinkedIn profile') : '')}
           ${row('Facebook', u.facebook ? extLink(u.facebook, 'View Facebook profile') : '')}
           ${row('Email', u.email ? `<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>${hiddenNote(u, 'show_email')}` : '')}
-          ${row('Address', u.address ? esc(u.address) + hiddenNote(u, 'show_address') : '')}
-          ${row('District / City', esc(u.district))}
+          ${row('Present address', [u.address, u.district].filter(Boolean).map(esc).join(', ') + (u.address ? hiddenNote(u, 'show_address') : ''))}
+          ${row('Home town', [u.home_address, u.home_district].filter(Boolean).map(esc).join(', ') + (u.home_address ? hiddenNote(u, 'show_address') : ''))}
           ${row('Experience', u.experience ? esc(u.experience) + ' years' : '')}
           ${row('Emergency contact', u.emergency_name || u.emergency_phone
             ? `${esc(u.emergency_name)}${u.emergency_phone ? ` · <a href="tel:${esc(u.emergency_phone)}">${esc(u.emergency_phone)}</a>` : ''} <span class="small muted">(visible to admins only)</span>` : '')}
@@ -629,7 +667,7 @@ async function jobRequestsPage() {
               <div class="row">
                 <a class="btn sm" href="/api/files/${esc(j.cv_id)}" target="_blank" rel="noopener">View CV</a>
                 ${j.phone ? `<a class="btn sm ghost" href="tel:${esc(j.phone)}">Call ${esc(j.phone)}</a>` : ''}
-                ${j.user_id === me.id || isAdmin(me) ? `<button class="btn sm danger" data-del="${j.id}">Remove</button>` : ''}
+                ${j.user_id === me.id || isSuper(me) ? `<button class="btn sm danger" data-del="${j.id}">Remove</button>` : ''}
               </div>
             </div>
           </div>
@@ -649,7 +687,7 @@ async function jobRequestsPage() {
 
 async function noticesPage() {
   const { notices } = await api('/api/notices');
-  const admin = isAdmin(me);
+  const admin = isSuper(me);
   app.innerHTML = `
     ${head('Notice Board')}
     ${admin ? `
@@ -710,7 +748,7 @@ async function chatPage() {
         ${avatar({ name: m.name, photo_id: m.photo_id, photo_thumb_id: m.photo_thumb_id }, 'sm')}
         <div class="bubble">
           <div class="meta"><b>${esc(m.name)}</b> (${esc(m.batch)}) · ${fmtDate(m.created_at)}
-            ${m.user_id === me.id || isAdmin(me) ? `<button class="del" data-del="${m.id}" title="Delete">✕</button>` : ''}</div>
+            ${m.user_id === me.id || isSuper(me) ? `<button class="del" data-del="${m.id}" title="Delete">✕</button>` : ''}</div>
           <div class="pre">${esc(m.body)}</div>
         </div>
       </div>`).join('') : '<div class="empty">No messages yet. Say hello!</div>';
@@ -755,7 +793,7 @@ async function profilePage() {
       <form id="f">
         ${profileFields(me)}
         <fieldset><legend>${me.has_password ? 'Change password (optional)' : 'Password (optional)'}</legend>
-          ${isAdmin(me) ? '' : `<p class="small muted" style="margin:0 0 10px">${me.has_password
+          ${isAdmin(me) || !me.has_password ? '' : `<p class="small muted" style="margin:0 0 10px">${me.has_password
             ? 'You can log in with your student ID + mobile number or this password.'
             : 'You log in with your student ID + mobile number. If you want to remove your mobile number, set a password first.'}</p>`}
           <div class="grid">
@@ -780,7 +818,7 @@ async function profilePage() {
 
 async function adminPage() {
   if (!isAdmin(me)) { app.innerHTML = '<div class="card empty">Admins only.</div>'; return; }
-  const { users, max_super } = await api('/api/admin/users');
+  const { users, max_super, max_admin } = await api('/api/admin/users');
   const sup = isSuper(me);
   const count = (fn) => users.filter(fn).length;
   const supers = count((u) => u.role === 'super_admin');
@@ -812,8 +850,8 @@ async function adminPage() {
 
   app.innerHTML = `
     ${head(sup ? 'Super Admin Panel' : 'Admin Panel',
-      sup ? `You can approve members, approve people as Admin, and choose up to ${max_super} Super Admins.`
-        : 'As an Admin you can approve or reject new general members, post notices and remove chat messages or job posts.')}
+      sup ? `You can approve members, approve people as Admin (up to ${max_admin}) and choose up to ${max_super} Super Admins.`
+        : 'As an Admin you can approve or reject new members.')}
     ${sup ? `<div class="admin-tools">
       <div class="card">
         <h3>WhatsApp group</h3>
@@ -830,7 +868,7 @@ async function adminPage() {
     <div class="admin-stats">
       <div class="card"><b>${users.length}</b><span>registered</span></div>
       <div class="card"><b>${supers} / ${max_super}</b><span>super admins</span></div>
-      <div class="card"><b>${count((u) => u.role === 'admin')}</b><span>admins</span></div>
+      <div class="card"><b>${count((u) => u.role === 'admin')} / ${max_admin}</b><span>admins</span></div>
       <div class="card"><b>${count((u) => u.status === 'pending')}</b><span>waiting for approval</span></div>
     </div>
     <div class="card table-wrap">
@@ -937,7 +975,7 @@ async function openingsPage() {
               <div><span class="tag">${esc(JOB_TYPES[o.job_type] || 'Full-time')}</span>
                 ${o.deadline ? `<span class="tag ${o.deadline < today ? 'expired' : ''}">Deadline ${esc(o.deadline)}${o.deadline < today ? ' (closed)' : ''}</span>` : ''}</div>
             </div>
-            ${o.user_id === me.id || isAdmin(me) ? `<button class="btn sm danger" data-del="${o.id}">Remove</button>` : ''}
+            ${o.user_id === me.id || isSuper(me) ? `<button class="btn sm danger" data-del="${o.id}">Remove</button>` : ''}
           </div>
           <p class="pre">${esc(o.description)}</p>
           <div class="row">${applyLink(o.apply)}
@@ -969,7 +1007,7 @@ async function eventsPage() {
       <div class="date-badge"><b>${d.getDate()}</b><span>${d.toLocaleString('en-GB', { month: 'short' })} ${d.getFullYear()}</span></div>
       <div style="flex:1;min-width:0">
         <div class="row space" style="align-items:flex-start"><h3>${esc(ev.title)}</h3>
-          ${isAdmin(me) ? `<button class="btn sm danger" data-del="${ev.id}">Delete</button>` : ''}</div>
+          ${isSuper(me) ? `<button class="btn sm danger" data-del="${ev.id}">Delete</button>` : ''}</div>
         <div class="muted small">${time ? esc(time) + ' · ' : ''}${esc(ev.place)}</div>
         ${ev.description ? `<p class="pre">${esc(ev.description)}</p>` : ''}
         <div class="row">
@@ -982,7 +1020,7 @@ async function eventsPage() {
   };
   app.innerHTML = `
     ${head('Events', 'Reunions, seminars, iftar and other get-togethers.')}
-    ${isAdmin(me) ? `<details class="card add-box">
+    ${isSuper(me) ? `<details class="card add-box">
       <summary>+ Create an event</summary>
       <form id="f" class="mt"><div class="grid">
         <div class="full"><label>Event name <span class="req">*</span></label><input name="title" required maxlength="150" placeholder="e.g. ECE Grand Reunion 2027"></div>
@@ -1023,24 +1061,27 @@ async function eventsPage() {
 
 // ---------- explore: batches and places ----------
 async function explorePage() {
-  const { batches, places } = await api('/api/explore');
-  const max = Math.max(1, ...places.map((p) => p.n));
+  const { batches, places, homes = [] } = await api('/api/explore');
+  const bars = (list, colour) => {
+    const max = Math.max(1, ...list.map((p) => p.n));
+    return list.length ? list.map((p) => `<div class="bar-row wide"><span class="bar-label">${esc(p.place)}</span>
+      <span class="bar"><span style="width:${Math.round((p.n / max) * 100)}%;background:${colour}"></span></span><span class="bar-n">${p.n}</span></div>`).join('')
+      : '<p class="muted">No data yet.</p>';
+  };
   app.innerHTML = `
     ${head('Explore', 'See every batch and where our alumni live and work.')}
     <div class="explore-nums">
       <div class="card"><b>${batches.reduce((a, b) => a + b.n, 0)}</b><span>members</span></div>
       <div class="card"><b>${batches.length}</b><span>batches</span></div>
-      <div class="card"><b>${places.length}</b><span>districts &amp; countries</span></div>
+      <div class="card"><b>${places.length}</b><span>present districts</span></div>
     </div>
     <h2 class="section-title">Batches</h2>
     <div class="batch-grid">
       ${batches.map((b) => `<a class="card batch-tile" href="#/batch/${encodeURIComponent(b.batch)}"><b>${esc(b.batch)}</b><span>${b.n} member${b.n === 1 ? '' : 's'}</span></a>`).join('') || '<div class="card empty">No members yet.</div>'}
     </div>
-    <h2 class="section-title mt">Where our alumni are</h2>
-    <div class="card">
-      ${places.length ? places.map((p) => `<div class="bar-row wide"><span class="bar-label">${esc(p.place)}</span>
-        <span class="bar"><span style="width:${Math.round((p.n / max) * 100)}%;background:#2e6bd9"></span></span><span class="bar-n">${p.n}</span></div>`).join('')
-        : '<p class="muted">No locations yet.</p>'}
+    <div class="two-col mt">
+      <div><h2 class="section-title">Where our alumni live now</h2><div class="card">${bars(places, 'var(--primary-2)')}</div></div>
+      <div><h2 class="section-title">Home districts</h2><div class="card">${bars(homes, 'var(--accent)')}</div></div>
     </div>`;
 }
 
@@ -1114,8 +1155,8 @@ async function setupSuperTools(users) {
   $('#dlCsv').addEventListener('click', async () => {
     status('Preparing…');
     const { users: rows } = await api('/api/admin/export');
-    const cols = ['name', 'student_id', 'batch', 'phone', 'email', 'whatsapp', 'linkedin', 'facebook', 'address', 'district', 'sector',
-      'profession', 'company', 'position', 'experience', 'bio', 'show_phone', 'show_whatsapp', 'show_email', 'show_address', 'emergency_name', 'emergency_phone', 'role', 'status', 'created_at'];
+    const cols = ['name', 'student_id', 'batch', 'phone', 'email', 'whatsapp', 'linkedin', 'facebook', 'district', 'address', 'sector',
+      'home_district', 'home_address', 'profession', 'company', 'position', 'experience', 'bio', 'show_phone', 'show_whatsapp', 'show_email', 'show_address', 'emergency_name', 'emergency_phone', 'role', 'status', 'created_at'];
     const cell = (v) => {
       let t = v === null || v === undefined ? '' : String(v);
       if (/^[=+\-@]/.test(t)) t = "'" + t; // stop Excel from running it as a formula

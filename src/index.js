@@ -4,7 +4,17 @@
 const SESSION_DAYS = 30;
 const PHOTO_MAX = 700 * 1024;        // profile photo (~1200 px, resized in the browser)
 const THUMB_MAX = 150 * 1024;        // small copy for lists, chat, etc.
-const MAX_SUPER = 2;                 // maximum number of super admins
+const MAX_SUPER = 5;                 // maximum number of super admins
+const MAX_ADMIN = 20;                // maximum number of (normal) admins
+// The 64 districts of Bangladesh, plus an option for members living abroad.
+const DISTRICTS = ['Bagerhat', 'Bandarban', 'Barguna', 'Barishal', 'Bhola', 'Bogura', 'Brahmanbaria', 'Chandpur',
+  'Chapai Nawabganj', 'Chattogram', 'Chuadanga', "Cox's Bazar", 'Cumilla', 'Dhaka', 'Dinajpur', 'Faridpur', 'Feni',
+  'Gaibandha', 'Gazipur', 'Gopalganj', 'Habiganj', 'Jamalpur', 'Jashore', 'Jhalokathi', 'Jhenaidah', 'Joypurhat',
+  'Khagrachhari', 'Khulna', 'Kishoreganj', 'Kurigram', 'Kushtia', 'Lakshmipur', 'Lalmonirhat', 'Madaripur', 'Magura',
+  'Manikganj', 'Meherpur', 'Moulvibazar', 'Munshiganj', 'Mymensingh', 'Naogaon', 'Narail', 'Narayanganj', 'Narsingdi',
+  'Natore', 'Netrokona', 'Nilphamari', 'Noakhali', 'Pabna', 'Panchagarh', 'Patuakhali', 'Pirojpur', 'Rajbari',
+  'Rajshahi', 'Rangamati', 'Rangpur', 'Satkhira', 'Shariatpur', 'Sherpur', 'Sirajganj', 'Sunamganj', 'Sylhet',
+  'Tangail', 'Thakurgaon', 'Outside Bangladesh'];
 const ADMIN_ROLES = ['admin', 'super_admin'];
 const CV_MAX = 1024 * 1024;          // CV PDF, max 1 MB
 // Photos and CVs live in Workers KV (binding FILES, 1 GB free). D1 keeps only the file list.
@@ -111,7 +121,7 @@ async function route(request, env, url) {
   if ((m = path.match(/^\/api\/jobs\/(\d+)$/)) && method === 'DELETE') {
     const job = await env.DB.prepare('SELECT * FROM jobs WHERE id = ?').bind(m[1]).first();
     if (!job) fail(404, 'Not found');
-    if (job.user_id !== me.id && !ADMIN_ROLES.includes(me.role)) fail(403, 'Not allowed');
+    if (job.user_id !== me.id && me.role !== 'super_admin') fail(403, 'Not allowed');
     await env.DB.batch([
       env.DB.prepare('DELETE FROM jobs WHERE id = ?').bind(job.id),
       env.DB.prepare('DELETE FROM files WHERE id = ?').bind(job.cv_id || ''),
@@ -128,7 +138,7 @@ async function route(request, env, url) {
     return json({ notices: results });
   }
   if (path === '/api/notices' && method === 'POST') {
-    requireAdmin(me);
+    requireSuper(me);
     const b = await request.json();
     const title = clean(b.title, 150), body = clean(b.body, 5000);
     if (!title || !body) fail(400, 'Title and text are required');
@@ -137,7 +147,7 @@ async function route(request, env, url) {
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/notices\/(\d+)$/)) && method === 'DELETE') {
-    requireAdmin(me);
+    requireSuper(me);
     await env.DB.prepare('DELETE FROM notices WHERE id = ?').bind(m[1]).run();
     return json({ ok: true });
   }
@@ -165,7 +175,7 @@ async function route(request, env, url) {
   }
   if ((m = path.match(/^\/api\/messages\/(\d+)$/)) && method === 'DELETE') {
     const msg = await env.DB.prepare('SELECT * FROM messages WHERE id = ?').bind(m[1]).first();
-    if (msg && (msg.user_id === me.id || ADMIN_ROLES.includes(me.role))) {
+    if (msg && (msg.user_id === me.id || me.role === 'super_admin')) {
       await env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(msg.id).run();
     }
     return json({ ok: true });
@@ -176,7 +186,9 @@ async function route(request, env, url) {
     const batches = await env.DB.prepare("SELECT batch, COUNT(*) AS n FROM users WHERE status = 'approved' GROUP BY batch ORDER BY batch").all();
     const places = await env.DB.prepare(
       "SELECT district AS place, COUNT(*) AS n FROM users WHERE status = 'approved' AND district != '' GROUP BY lower(district) ORDER BY n DESC, place LIMIT 100").all();
-    return json({ batches: batches.results, places: places.results });
+    const homes = await env.DB.prepare(
+      "SELECT home_district AS place, COUNT(*) AS n FROM users WHERE status = 'approved' AND home_district != '' GROUP BY home_district ORDER BY n DESC, place LIMIT 100").all();
+    return json({ batches: batches.results, places: places.results, homes: homes.results });
   }
 
   // ---- settings (WhatsApp group link) ----
@@ -219,7 +231,7 @@ async function route(request, env, url) {
   if ((m = path.match(/^\/api\/openings\/(\d+)$/)) && method === 'DELETE') {
     const o = await env.DB.prepare('SELECT user_id FROM job_posts WHERE id = ?').bind(m[1]).first();
     if (!o) fail(404, 'Not found');
-    if (o.user_id !== me.id && !ADMIN_ROLES.includes(me.role)) fail(403, 'Not allowed');
+    if (o.user_id !== me.id && me.role !== 'super_admin') fail(403, 'Not allowed');
     await env.DB.prepare('DELETE FROM job_posts WHERE id = ?').bind(m[1]).run();
     return json({ ok: true });
   }
@@ -239,7 +251,7 @@ async function route(request, env, url) {
     return json({ people: results });
   }
   if (path === '/api/events' && method === 'POST') {
-    requireAdmin(me);
+    requireSuper(me);
     const b = await request.json();
     const title = clean(b.title, 150), place = clean(b.place, 200), description = clean(b.description, 4000);
     const date = String(b.event_date || '');
@@ -257,7 +269,7 @@ async function route(request, env, url) {
     return json({ ok: true });
   }
   if ((m = path.match(/^\/api\/events\/(\d+)$/)) && method === 'DELETE') {
-    requireAdmin(me);
+    requireSuper(me);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM event_rsvps WHERE event_id = ?').bind(m[1]),
       env.DB.prepare('DELETE FROM events WHERE id = ?').bind(m[1]),
@@ -270,7 +282,7 @@ async function route(request, env, url) {
     if (me.role !== 'super_admin') fail(403, 'Only a super admin can do this');
     const { results } = await env.DB.prepare(
       `SELECT id, name, student_id, batch, phone, email, whatsapp, linkedin, facebook, address, district, sector, profession,
-         company, position, experience, bio, show_phone, show_whatsapp, show_email, show_address, emergency_name, emergency_phone, role, status, photo_id, created_at
+         home_district, home_address, company, position, experience, bio, show_phone, show_whatsapp, show_email, show_address, emergency_name, emergency_phone, role, status, photo_id, created_at
        FROM users ORDER BY batch, name`).all();
     return json({ users: results });
   }
@@ -282,7 +294,7 @@ async function route(request, env, url) {
     const { results } = await env.DB.prepare(
       `SELECT id, name, student_id, batch, phone, email, role, status, photo_thumb_id, created_at FROM users
        ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, CASE role WHEN 'super_admin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, created_at DESC`).all();
-    return json({ users: results, max_super: MAX_SUPER });
+    return json({ users: results, max_super: MAX_SUPER, max_admin: MAX_ADMIN });
   }
   if ((m = path.match(/^\/api\/admin\/users\/(\d+)$/))) {
     requireAdmin(me);
@@ -311,6 +323,10 @@ async function route(request, env, url) {
         if (role === 'super_admin' && target.role !== 'super_admin') {
           const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'super_admin'").first()).n;
           if (n >= MAX_SUPER) fail(400, `There can be only ${MAX_SUPER} super admins`);
+        }
+        if (role === 'admin' && target.role !== 'admin') {
+          const n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").first()).n;
+          if (n >= MAX_ADMIN) fail(400, `There can be only ${MAX_ADMIN} admins`);
         }
         if (role === 'member') {
           // back to member. If they have a mobile number the password is removed (they log in with mobile + ID);
@@ -374,28 +390,28 @@ async function register(request, env) {
   if (count >= max) fail(403, `Registration is full (maximum ${max} members)`);
 
   const p = readProfile(form);
-  if (!p.name || !p.student_id || !p.batch) fail(400, 'Name, student ID and batch are required');
+  requireFields(p, true);
 
   const dup = await env.DB.prepare('SELECT student_id, phone FROM users WHERE student_id = ? OR (phone IS NOT NULL AND phone = ?)')
     .bind(p.student_id, p.phone || '').first();
   if (dup) fail(409, dup.student_id === p.student_id ? 'This student ID is already registered' : 'This mobile number is already registered');
 
   // The very first person to register becomes super admin and must set a password.
-  // Members log in with mobile number + student ID. A member without a mobile number must set a password instead.
+  // Members log in with student ID + mobile number.
   const first = count === 0;
   let hash = '', salt = '';
   const password = String(form.get('password') || '');
   if (first && password.length < 8) fail(400, 'Super admin password must be at least 8 characters');
-  if (!first && !p.phone && password.length < 6) fail(400, 'Without a mobile number you must set a password (at least 6 characters)');
-  if (first || !p.phone) ({ hash, salt } = await hashPassword(password));
+  if (first) ({ hash, salt } = await hashPassword(password));
   const now = Date.now();
 
   const res = await env.DB.prepare(
-    `INSERT INTO users (name, student_id, batch, phone, email, password_hash, salt, address, district, sector,
-       profession, company, position, experience, bio, whatsapp, linkedin, facebook, emergency_name, emergency_phone,
-       show_phone, show_email, show_whatsapp, show_address, role, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(p.name, p.student_id, p.batch, p.phone || null, p.email, hash, salt, p.address, p.district, p.sector,
+    `INSERT INTO users (name, student_id, batch, phone, email, password_hash, salt, address, district, home_address,
+       home_district, sector, profession, company, position, experience, bio, whatsapp, linkedin, facebook, emergency_name,
+       emergency_phone, show_phone, show_email, show_whatsapp, show_address, role, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(p.name, p.student_id, p.batch, p.phone || null, p.email, hash, salt, p.address, p.district, p.home_address,
+      p.home_district, p.sector,
       p.profession, p.company, p.position, p.experience, p.bio, p.whatsapp, p.linkedin, p.facebook, p.emergency_name,
       p.emergency_phone, p.show_phone, p.show_email, p.show_whatsapp, p.show_address,
       first ? 'super_admin' : 'member', first ? 'approved' : 'pending', now)
@@ -467,6 +483,7 @@ async function recordFailure(env, ip) {
 }
 
 function requireAdmin(me) { if (!ADMIN_ROLES.includes(me.role)) fail(403, 'Admins only'); }
+function requireSuper(me) { if (me.role !== 'super_admin') fail(403, 'Only a super admin can do this'); }
 
 // The Workers free plan allows ~10 ms CPU per request, so we use 10,000 PBKDF2 rounds (logins are also rate-limited).
 // The round count is stored with the salt ("rounds:salt") so it can be raised later without breaking old passwords.
@@ -502,8 +519,10 @@ function readProfile(form) {
     batch: clean(form.get('batch'), 20),
     phone: checkPhone(form.get('phone'), 'Mobile number'),
     email: clean(form.get('email'), 120),
-    address: clean(form.get('address'), 300),
-    district: clean(form.get('district'), 60),
+    address: clean(form.get('address'), 300),          // present address: city / area details
+    district: checkDistrict(form.get('district')),     // present district
+    home_address: clean(form.get('home_address'), 300), // permanent address (home town) details
+    home_district: checkDistrict(form.get('home_district')),
     sector: SECTORS.includes(sector) ? sector : 'other',
     profession: PROFESSIONS.includes(profession) ? profession : 'other',
     company: clean(form.get('company'), 150),
@@ -520,6 +539,15 @@ function readProfile(form) {
     show_whatsapp: form.get('show_whatsapp') === '1' ? 1 : 0,
     show_address: form.get('show_address') === '1' ? 1 : 0,
   };
+}
+
+// District must be one of the list (case does not matter); stored in its standard spelling.
+function checkDistrict(v) {
+  const t = clean(v, 60).toLowerCase();
+  if (!t) return '';
+  const d = DISTRICTS.find((x) => x.toLowerCase() === t);
+  if (!d) fail(400, `"${clean(v, 60)}" is not a district. Please choose one from the list.`);
+  return d;
 }
 
 // Optional phone numbers: Bangladeshi (01XXXXXXXXX) or international (+countrycode…).
@@ -542,10 +570,18 @@ function socialUrl(v, hosts, label) {
   return u.toString();
 }
 
+// Required: name, (student ID), batch, mobile, present district + city/area, home district.
+function requireFields(p, isNew) {
+  if (!p.name || (isNew && !p.student_id) || !p.batch) fail(400, 'Name, student ID and batch are required');
+  if (!p.phone) fail(400, 'Mobile number is required');
+  if (!p.district || !p.address) fail(400, 'Please choose your present district and write your city / area');
+  if (!p.home_district) fail(400, 'Please choose your home district (permanent address)');
+}
+
 async function updateProfile(request, env, me) {
   const form = await request.formData();
   const p = readProfile(form);
-  if (!p.name || !p.batch) fail(400, 'Name and batch are required');
+  requireFields(p, false);
   if (p.phone) {
     const dup = await env.DB.prepare('SELECT id FROM users WHERE phone = ? AND id != ?').bind(p.phone, me.id).first();
     if (dup) fail(409, 'This mobile number is used by another member');
@@ -561,14 +597,13 @@ async function updateProfile(request, env, me) {
     if (newPw.length < minLen) fail(400, `New password must be at least ${minLen} characters`);
     ({ hash: pwHash, salt: pwSalt } = await hashPassword(newPw));
   }
-  if (!p.phone && !pwHash) fail(400, 'Without a mobile number you must set a password, otherwise you cannot log in');
 
   await env.DB.prepare(
-    `UPDATE users SET name=?, batch=?, phone=?, email=?, address=?, district=?, sector=?, profession=?, company=?,
+    `UPDATE users SET name=?, batch=?, phone=?, email=?, address=?, district=?, home_address=?, home_district=?, sector=?, profession=?, company=?,
        position=?, experience=?, bio=?, whatsapp=?, linkedin=?, facebook=?, emergency_name=?, emergency_phone=?,
        show_phone=?, show_email=?, show_whatsapp=?, show_address=?,
        password_hash=?, salt=? WHERE id=?`)
-    .bind(p.name, p.batch, p.phone || null, p.email, p.address, p.district, p.sector, p.profession, p.company,
+    .bind(p.name, p.batch, p.phone || null, p.email, p.address, p.district, p.home_address, p.home_district, p.sector, p.profession, p.company,
       p.position, p.experience, p.bio, p.whatsapp, p.linkedin, p.facebook, p.emergency_name, p.emergency_phone,
       p.show_phone, p.show_email, p.show_whatsapp, p.show_address,
       pwHash, pwSalt, me.id).run();
@@ -593,10 +628,11 @@ async function listMembers(env, url, me) {
     const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
     const vis = (flag) => (admin ? '1 = 1' : `${flag} = 1`);
     where.push(`(name LIKE ?1 ESCAPE '\\' OR student_id LIKE ?1 ESCAPE '\\' OR (${vis('show_phone')} AND phone LIKE ?1 ESCAPE '\\')
-      OR (${vis('show_whatsapp')} AND whatsapp LIKE ?1 ESCAPE '\\') OR (${vis('show_address')} AND address LIKE ?1 ESCAPE '\\') OR district LIKE ?1 ESCAPE '\\' OR company LIKE ?1 ESCAPE '\\' OR position LIKE ?1 ESCAPE '\\')`);
+      OR (${vis('show_whatsapp')} AND whatsapp LIKE ?1 ESCAPE '\\') OR (${vis('show_address')} AND address LIKE ?1 ESCAPE '\\') OR district LIKE ?1 ESCAPE '\\' OR home_district LIKE ?1 ESCAPE '\\'
+      OR (${vis('show_address')} AND home_address LIKE ?1 ESCAPE '\\') OR company LIKE ?1 ESCAPE '\\' OR position LIKE ?1 ESCAPE '\\')`);
     args.push(like);
   }
-  for (const key of ['batch', 'district', 'sector', 'profession']) {
+  for (const key of ['batch', 'district', 'home_district', 'sector', 'profession']) {
     const v = clean(url.searchParams.get(key), 60);
     if (v) { args.push(v); where.push(`${key} = ?${args.length}`); }
   }
@@ -608,9 +644,11 @@ async function listMembers(env, url, me) {
 async function filters(env) {
   const batches = await env.DB.prepare("SELECT DISTINCT batch FROM users WHERE status='approved' AND batch != '' ORDER BY batch").all();
   const districts = await env.DB.prepare("SELECT DISTINCT district FROM users WHERE status='approved' AND district != '' ORDER BY district").all();
+  const homes = await env.DB.prepare("SELECT DISTINCT home_district FROM users WHERE status='approved' AND home_district != '' ORDER BY home_district").all();
   return json({
     batches: batches.results.map((r) => r.batch),
     districts: districts.results.map((r) => r.district),
+    home_districts: homes.results.map((r) => r.home_district),
   });
 }
 
@@ -622,7 +660,8 @@ function publicUser(u, opts = {}) {
   const out = {
     id: u.id, name: u.name, student_id: u.student_id, batch: u.batch,
     phone: shown(u.show_phone) ? u.phone || '' : '', email: shown(u.show_email) ? u.email || '' : '',
-    address: shown(u.show_address) ? u.address || '' : '', district: u.district, sector: u.sector, profession: u.profession,
+    address: shown(u.show_address) ? u.address || '' : '', district: u.district,
+    home_address: shown(u.show_address) ? u.home_address || '' : '', home_district: u.home_district || '', sector: u.sector, profession: u.profession,
     company: u.company, position: u.position, experience: u.experience, bio: u.bio, photo_id: u.photo_id,
     photo_thumb_id: u.photo_thumb_id, role: u.role,
     whatsapp: shown(u.show_whatsapp) ? u.whatsapp || '' : '', linkedin: u.linkedin || '', facebook: u.facebook || '',

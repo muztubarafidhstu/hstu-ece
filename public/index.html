@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HSTU ECE Alumni</title>
   <meta name="description" content="Alumni network of the Department of Electronics and Communication Engineering, HSTU">
-  <meta name="theme-color" content="#16324f">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2316324f'/%3E%3Ctext x='32' y='41' font-size='22' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3EECE%3C/text%3E%3C/svg%3E">
+  <meta name="theme-color" content="#0f2a47">
+  <link rel="icon" href="/icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Bengali:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,11 +17,20 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <div class="utility">
+    <div class="wrap">
+      <span class="uni">Hajee Mohammad Danesh Science and Technology University, Dinajpur</span>
+      <div id="util" class="util-links"></div>
+    </div>
+  </div>
   <header class="topbar">
     <div class="topbar-inner">
       <a href="#/" class="brand">
-        <span class="logo">ECE</span>
-        <span class="brand-text"><strong>HSTU ECE Alumni</strong><small>Electronics &amp; Communication Engineering</small></span>
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 44 44"><rect width="44" height="44" rx="9" fill="#0f2a47"/><path d="M9 33h26" stroke="#c8952e" stroke-width="2.5" stroke-linecap="round"/>
+            <text x="22" y="26" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="800" fill="#fff">ECE</text></svg>
+        </span>
+        <span class="brand-text"><strong>HSTU ECE Alumni</strong><small>Department of Electronics &amp; Communication Engineering</small></span>
       </a>
       <button class="menu-btn" id="menuBtn" aria-label="Menu">Menu</button>
       <nav id="nav"></nav>
@@ -31,8 +40,22 @@
   <main id="app"><div class="loading">Loading…</div></main>
 
   <footer class="foot">
-    Department of Electronics and Communication Engineering<br>
-    Hajee Mohammad Danesh Science and Technology University, Dinajpur
+    <div class="foot-inner">
+      <div>
+        <div class="foot-brand">HSTU ECE Alumni</div>
+        <p>The official alumni network of the Department of Electronics and Communication Engineering,
+          Hajee Mohammad Danesh Science and Technology University, Dinajpur.</p>
+      </div>
+      <div>
+        <h4>Quick links</h4>
+        <a href="#/members">Members</a><a href="#/jobs">Jobs</a><a href="#/events">Events</a><a href="#/app">Download app</a>
+      </div>
+      <div>
+        <h4>Department</h4>
+        <p>Electronics and Communication Engineering<br>HSTU, Dinajpur-5200, Bangladesh</p>
+      </div>
+    </div>
+    <div class="foot-bottom">© HSTU ECE Alumni Association</div>
   </footer>
   <div id="toast" class="toast" hidden></div>
   <div id="lightbox" class="lightbox" hidden><img alt=""></div>

@@ -12,8 +12,8 @@ No server or hosting to buy.
 - **Roles:**
   | Role | How they log in | What they can do |
   |---|---|---|
-  | **Super Admin** (max 2) | Student ID + password | Everything: approve members, approve someone as Admin, make Super Admins, reset passwords, delete people |
-  | **Admin** | Student ID + password | Approve or reject new **general members** only, post notices, remove chat messages/job posts |
+  | **Super Admin** (max 5) | Student ID + password | Everything: approve members, approve someone as Admin, make Super Admins, reset passwords, delete people |
+  | **Admin** (max 20) | Student ID + password | Only approve or reject new **general members** (they can also see all members' details) |
   | **Member** | Student ID + mobile number (or a password if they registered without a mobile) | Use the site after approval |
   - The first person to register becomes Super Admin and sets a password.
   - A Super Admin can press **"Approve as Admin"** on a new registration, or change anyone's role on the Admin page.
@@ -66,6 +66,8 @@ Wrangler creates the `hstu-ece.rafid0.com` DNS record and SSL certificate automa
 Open https://hstu-ece.rafid0.com and **register yourself first**. You become Super Admin and choose your password.
 
 To update the site later: change files and run `npm run deploy` again (data is kept).
+
+**Database set up before the "home town" update?** Run once: `npm run db:upgrade-home` (adds permanent address columns).
 
 **Database created before the November 2026 update** (optional mobile, WhatsApp/LinkedIn/Facebook, emergency contact)?
 Run this once before deploying; all members are kept:

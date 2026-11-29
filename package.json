@@ -6,7 +6,8 @@
     "db:local": "wrangler d1 execute hstu_ece --local --file=schema.sql",
     "db:remote": "wrangler d1 execute hstu_ece --remote --file=schema.sql",
     "deploy": "wrangler deploy",
-    "db:upgrade": "wrangler d1 execute hstu_ece --remote --file=migrate-v3.sql"
+    "db:upgrade": "wrangler d1 execute hstu_ece --remote --file=migrate-v3.sql",
+    "db:upgrade-home": "wrangler d1 execute hstu_ece --remote --file=migrate-v4.sql"
   },
   "devDependencies": {
     "wrangler": "^4.40.0"

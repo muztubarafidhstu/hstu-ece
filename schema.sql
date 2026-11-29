@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
   salt TEXT NOT NULL DEFAULT '',
   address TEXT,
   district TEXT,
+  home_address TEXT,
+  home_district TEXT,
   sector TEXT,          -- govt | private | business | abroad | higher_study | job_seeking | student | other
   profession TEXT,      -- engineer | teacher | researcher | officer | entrepreneur | other
   company TEXT,

@@ -14,6 +14,8 @@ CREATE TABLE users_new (
   salt TEXT NOT NULL DEFAULT '',
   address TEXT,
   district TEXT,
+  home_address TEXT,
+  home_district TEXT,
   sector TEXT,
   profession TEXT,
   company TEXT,
