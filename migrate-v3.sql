@@ -2,7 +2,7 @@
 -- Run it ONCE, right after `npm run db:remote`:
 --   npx wrangler d1 execute hstu_ece --remote --file=migrate-v3.sql
 -- It is also safe on a brand-new empty database. All existing members are kept.
--- Do NOT run it again later: it would reset WhatsApp/LinkedIn/Facebook/privacy/mentor fields.
+-- Do NOT run it again later: it would reset WhatsApp/LinkedIn/Facebook/privacy fields.
 CREATE TABLE users_new (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -29,8 +29,6 @@ CREATE TABLE users_new (
   show_email INTEGER NOT NULL DEFAULT 1,
   show_whatsapp INTEGER NOT NULL DEFAULT 1,
   show_address INTEGER NOT NULL DEFAULT 1,
-  mentor INTEGER NOT NULL DEFAULT 0,
-  mentor_topics TEXT,
   photo_id TEXT,
   photo_thumb_id TEXT,
   role TEXT NOT NULL DEFAULT 'member',

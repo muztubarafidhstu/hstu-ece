@@ -43,6 +43,19 @@ async function route(request, env, url) {
   // Simple CSRF guard: every state-changing call must come from our own fetch() code.
   if (method !== 'GET' && request.headers.get('x-requested-with') !== 'fetch') fail(403, 'Bad request origin');
 
+  // Proves to Android that the HSTU ECE Alumni app (com.rafid0.hstuece) belongs to this website,
+  // so the app opens full-screen without a browser address bar.
+  if (path === '/.well-known/assetlinks.json') {
+    return json([{
+      relation: ['delegate_permission/common.handle_all_urls'],
+      target: {
+        namespace: 'android_app',
+        package_name: 'com.rafid0.hstuece',
+        sha256_cert_fingerprints: ['81:27:73:3E:E8:79:F9:31:45:8A:B9:60:E1:E6:B6:E6:FB:62:CD:FD:50:E3:7B:63:65:29:26:50:FA:22:2E:81'],
+      },
+    }], 200, { 'cache-control': 'public, max-age=3600' });
+  }
+
   // ---- public endpoints ----
   if (path === '/api/stats' && method === 'GET') {
     // Public numbers for the home page (counts only, no personal data).
@@ -76,7 +89,7 @@ async function route(request, env, url) {
 
   if (path === '/api/me' && method === 'PUT') return updateProfile(request, env, me);
   if (path === '/api/filters' && method === 'GET') return filters(env);
-  if (path === '/api/members' && method === 'GET') return listMembers(env, url);
+  if (path === '/api/members' && method === 'GET') return listMembers(env, url, me);
 
   let m;
   if ((m = path.match(/^\/api\/members\/(\d+)$/)) && method === 'GET') {
@@ -89,9 +102,9 @@ async function route(request, env, url) {
   // job requests
   if (path === '/api/jobs' && method === 'GET') {
     const { results } = await env.DB.prepare(
-      `SELECT j.*, u.name, u.batch, CASE WHEN u.show_phone = 1 THEN u.phone ELSE '' END AS phone, u.photo_id, u.photo_thumb_id
+      `SELECT j.*, u.name, u.batch, CASE WHEN u.show_phone = 1 OR ? = 1 THEN u.phone ELSE '' END AS phone, u.photo_id, u.photo_thumb_id
        FROM jobs j JOIN users u ON u.id = j.user_id
-       ORDER BY j.created_at DESC LIMIT 200`).all();
+       ORDER BY j.created_at DESC LIMIT 200`).bind(ADMIN_ROLES.includes(me.role) ? 1 : 0).all();
     return json({ jobs: results });
   }
   if (path === '/api/jobs' && method === 'POST') return createJob(request, env, me);
@@ -163,8 +176,7 @@ async function route(request, env, url) {
     const batches = await env.DB.prepare("SELECT batch, COUNT(*) AS n FROM users WHERE status = 'approved' GROUP BY batch ORDER BY batch").all();
     const places = await env.DB.prepare(
       "SELECT district AS place, COUNT(*) AS n FROM users WHERE status = 'approved' AND district != '' GROUP BY lower(district) ORDER BY n DESC, place LIMIT 100").all();
-    const mentors = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'approved' AND mentor = 1").first();
-    return json({ batches: batches.results, places: places.results, mentors: mentors.n });
+    return json({ batches: batches.results, places: places.results });
   }
 
   // ---- settings (WhatsApp group link) ----
@@ -258,7 +270,7 @@ async function route(request, env, url) {
     if (me.role !== 'super_admin') fail(403, 'Only a super admin can do this');
     const { results } = await env.DB.prepare(
       `SELECT id, name, student_id, batch, phone, email, whatsapp, linkedin, facebook, address, district, sector, profession,
-         company, position, experience, bio, mentor, mentor_topics, emergency_name, emergency_phone, role, status, photo_id, created_at
+         company, position, experience, bio, show_phone, show_whatsapp, show_email, show_address, emergency_name, emergency_phone, role, status, photo_id, created_at
        FROM users ORDER BY batch, name`).all();
     return json({ users: results });
   }
@@ -381,11 +393,11 @@ async function register(request, env) {
   const res = await env.DB.prepare(
     `INSERT INTO users (name, student_id, batch, phone, email, password_hash, salt, address, district, sector,
        profession, company, position, experience, bio, whatsapp, linkedin, facebook, emergency_name, emergency_phone,
-       show_phone, show_email, show_whatsapp, show_address, mentor, mentor_topics, role, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+       show_phone, show_email, show_whatsapp, show_address, role, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(p.name, p.student_id, p.batch, p.phone || null, p.email, hash, salt, p.address, p.district, p.sector,
       p.profession, p.company, p.position, p.experience, p.bio, p.whatsapp, p.linkedin, p.facebook, p.emergency_name,
-      p.emergency_phone, p.show_phone, p.show_email, p.show_whatsapp, p.show_address, p.mentor, p.mentor_topics,
+      p.emergency_phone, p.show_phone, p.show_email, p.show_whatsapp, p.show_address,
       first ? 'super_admin' : 'member', first ? 'approved' : 'pending', now)
     .run();
   const userId = res.meta.last_row_id;
@@ -507,8 +519,6 @@ function readProfile(form) {
     show_email: form.get('show_email') === '1' ? 1 : 0,
     show_whatsapp: form.get('show_whatsapp') === '1' ? 1 : 0,
     show_address: form.get('show_address') === '1' ? 1 : 0,
-    mentor: form.get('mentor') === '1' ? 1 : 0,
-    mentor_topics: clean(form.get('mentor_topics'), 300),
   };
 }
 
@@ -556,11 +566,11 @@ async function updateProfile(request, env, me) {
   await env.DB.prepare(
     `UPDATE users SET name=?, batch=?, phone=?, email=?, address=?, district=?, sector=?, profession=?, company=?,
        position=?, experience=?, bio=?, whatsapp=?, linkedin=?, facebook=?, emergency_name=?, emergency_phone=?,
-       show_phone=?, show_email=?, show_whatsapp=?, show_address=?, mentor=?, mentor_topics=?,
+       show_phone=?, show_email=?, show_whatsapp=?, show_address=?,
        password_hash=?, salt=? WHERE id=?`)
     .bind(p.name, p.batch, p.phone || null, p.email, p.address, p.district, p.sector, p.profession, p.company,
       p.position, p.experience, p.bio, p.whatsapp, p.linkedin, p.facebook, p.emergency_name, p.emergency_phone,
-      p.show_phone, p.show_email, p.show_whatsapp, p.show_address, p.mentor, p.mentor_topics,
+      p.show_phone, p.show_email, p.show_whatsapp, p.show_address,
       pwHash, pwSalt, me.id).run();
 
   const ph = await savePhotoPair(env, me.id, form);
@@ -574,24 +584,25 @@ async function updateProfile(request, env, me) {
   return json({ ok: true });
 }
 
-async function listMembers(env, url) {
+async function listMembers(env, url, me) {
+  const admin = ADMIN_ROLES.includes(me.role); // admins search and see everything, even hidden numbers
   const q = clean(url.searchParams.get('q'), 100);
   const where = ["status = 'approved'"];
   const args = [];
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
-    where.push(`(name LIKE ?1 ESCAPE '\\' OR student_id LIKE ?1 ESCAPE '\\' OR (show_phone = 1 AND phone LIKE ?1 ESCAPE '\\')
-      OR (show_whatsapp = 1 AND whatsapp LIKE ?1 ESCAPE '\\') OR (show_address = 1 AND address LIKE ?1 ESCAPE '\\') OR district LIKE ?1 ESCAPE '\\' OR company LIKE ?1 ESCAPE '\\' OR position LIKE ?1 ESCAPE '\\')`);
+    const vis = (flag) => (admin ? '1 = 1' : `${flag} = 1`);
+    where.push(`(name LIKE ?1 ESCAPE '\\' OR student_id LIKE ?1 ESCAPE '\\' OR (${vis('show_phone')} AND phone LIKE ?1 ESCAPE '\\')
+      OR (${vis('show_whatsapp')} AND whatsapp LIKE ?1 ESCAPE '\\') OR (${vis('show_address')} AND address LIKE ?1 ESCAPE '\\') OR district LIKE ?1 ESCAPE '\\' OR company LIKE ?1 ESCAPE '\\' OR position LIKE ?1 ESCAPE '\\')`);
     args.push(like);
   }
-  if (url.searchParams.get('mentor') === '1') where.push('mentor = 1');
   for (const key of ['batch', 'district', 'sector', 'profession']) {
     const v = clean(url.searchParams.get(key), 60);
     if (v) { args.push(v); where.push(`${key} = ?${args.length}`); }
   }
   const sql = `SELECT * FROM users WHERE ${where.join(' AND ')} ORDER BY batch ASC, name ASC LIMIT 2000`;
   const { results } = await env.DB.prepare(sql).bind(...args).all();
-  return json({ members: results.map((u) => publicUser(u)) });
+  return json({ members: results.map((u) => publicUser(u, { viewer: me })) });
 }
 
 async function filters(env) {
@@ -615,7 +626,6 @@ function publicUser(u, opts = {}) {
     company: u.company, position: u.position, experience: u.experience, bio: u.bio, photo_id: u.photo_id,
     photo_thumb_id: u.photo_thumb_id, role: u.role,
     whatsapp: shown(u.show_whatsapp) ? u.whatsapp || '' : '', linkedin: u.linkedin || '', facebook: u.facebook || '',
-    mentor: u.mentor ? 1 : 0, mentor_topics: u.mentor_topics || '',
   };
   if (full) {
     out.emergency_name = u.emergency_name || '';

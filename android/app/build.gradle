@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' }
+
+// The app opens https://hstu-ece.rafid0.com full-screen in Chrome (Trusted Web Activity).
+// Sign with your own key: set HSTU_KEYSTORE, HSTU_KEYSTORE_PASSWORD, HSTU_KEY_ALIAS, HSTU_KEY_PASSWORD.
+android {
+    namespace 'com.rafid0.hstuece'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.rafid0.hstuece'
+        minSdk 21
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        resValue 'string', 'app_name', 'HSTU ECE Alumni'
+    }
+    signingConfigs {
+        release {
+            storeFile System.getenv('HSTU_KEYSTORE') ? file(System.getenv('HSTU_KEYSTORE')) : null
+            storePassword System.getenv('HSTU_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('HSTU_KEY_ALIAS') ?: 'hstuece'
+            keyPassword System.getenv('HSTU_KEY_PASSWORD')
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

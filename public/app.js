@@ -30,20 +30,18 @@ const BN = {
   'Your photo': 'আপনার ছবি', 'Full name': 'পূর্ণ নাম', 'Batch / Session': 'ব্যাচ / সেশন', 'Email': 'ইমেইল',
   'Contact & social': 'যোগাযোগ ও সোশ্যাল', 'WhatsApp number': 'হোয়াটসঅ্যাপ নম্বর', 'LinkedIn profile link': 'লিংকডইন প্রোফাইল লিংক',
   'Facebook profile link': 'ফেসবুক প্রোফাইল লিংক', 'Privacy': 'প্রাইভেসি', 'Show my mobile number': 'আমার মোবাইল নম্বর দেখাও',
-  'Show my WhatsApp number': 'আমার হোয়াটসঅ্যাপ নম্বর দেখাও', 'Show my email': 'আমার ইমেইল দেখাও', 'Show my present address': 'আমার বর্তমান ঠিকানা দেখাও',
-  'Mentorship': 'মেন্টরশিপ', 'I am available to guide students and juniors': 'আমি শিক্ষার্থী ও জুনিয়রদের গাইড করতে আগ্রহী',
-  'Topics I can help with': 'যে বিষয়ে সাহায্য করতে পারি', 'Emergency contact': 'জরুরি যোগাযোগ', 'Name & relation': 'নাম ও সম্পর্ক',
+  'Show my WhatsApp number': 'আমার হোয়াটসঅ্যাপ নম্বর দেখাও', 'Show my email': 'আমার ইমেইল দেখাও', 'Show my present address': 'আমার বর্তমান ঠিকানা দেখাও', 'Emergency contact': 'জরুরি যোগাযোগ', 'Name & relation': 'নাম ও সম্পর্ক',
   'Phone number': 'ফোন নম্বর', 'Address': 'ঠিকানা', 'Present address': 'বর্তমান ঠিকানা',
   'District / City (or Country if abroad)': 'জেলা / শহর (বিদেশে থাকলে দেশ)', 'Career': 'ক্যারিয়ার', 'Job sector': 'চাকরির ধরন',
   'Profession': 'পেশা', 'Current company / organisation / university': 'বর্তমান প্রতিষ্ঠান / বিশ্ববিদ্যালয়', 'Job position': 'পদবি',
   'Experience (years)': 'অভিজ্ঞতা (বছর)', 'Short bio': 'সংক্ষিপ্ত পরিচিতি', 'Confirm password': 'পাসওয়ার্ড আবার লিখুন',
   'Save changes': 'পরিবর্তন সংরক্ষণ', 'All sectors': 'সব ধরন', 'All batches': 'সব ব্যাচ', 'All districts': 'সব জেলা',
-  'All professions': 'সব পেশা', 'Mentors only': 'শুধু মেন্টর', 'Mentor': 'মেন্টর', 'Govt. Job': 'সরকারি চাকরি',
+  'All professions': 'সব পেশা', 'Govt. Job': 'সরকারি চাকরি',
   'Private Job': 'বেসরকারি চাকরি', 'Business': 'ব্যবসা', 'Abroad': 'বিদেশে', 'Higher Study / PhD': 'উচ্চশিক্ষা / পিএইচডি',
   'Looking for Job': 'চাকরি খুঁজছি', 'Student': 'শিক্ষার্থী', 'Other': 'অন্যান্য', 'Engineer': 'ইঞ্জিনিয়ার', 'Teacher': 'শিক্ষক',
   'Researcher': 'গবেষক', 'Officer / Admin': 'কর্মকর্তা', 'Entrepreneur': 'উদ্যোক্তা', 'Super Admin': 'সুপার অ্যাডমিন',
   '← Back to members': '← সদস্য তালিকায় ফিরুন', 'Batch': 'ব্যাচ', 'Mobile': 'মোবাইল', 'WhatsApp': 'হোয়াটসঅ্যাপ',
-  'District / City': 'জেলা / শহর', 'Experience': 'অভিজ্ঞতা', 'Mentoring': 'মেন্টরিং', 'Call': 'কল করুন',
+  'District / City': 'জেলা / শহর', 'Experience': 'অভিজ্ঞতা', 'Call': 'কল করুন',
   'Job openings': 'চাকরির সুযোগ', 'Looking for a job': 'চাকরি খুঁজছেন যারা', '+ Post a job opening': '+ চাকরির সুযোগ পোস্ট করুন',
   '+ Post my job request': '+ আমার চাকরির অনুরোধ দিন', 'Job title': 'পদের নাম', 'Company': 'প্রতিষ্ঠান', 'Location': 'স্থান',
   'Job type': 'চাকরির ধরন', 'Application deadline': 'আবেদনের শেষ তারিখ', 'How to apply': 'কীভাবে আবেদন করবেন', 'Details': 'বিস্তারিত',
@@ -54,10 +52,10 @@ const BN = {
   'Notice Board': 'নোটিশ বোর্ড', '+ Post a notice': '+ নোটিশ দিন', 'Publish': 'প্রকাশ করুন', 'Send': 'পাঠান',
   'All members': 'সব সদস্য', 'Join our WhatsApp group': 'আমাদের হোয়াটসঅ্যাপ গ্রুপে যোগ দিন', 'Join WhatsApp group': 'হোয়াটসঅ্যাপ গ্রুপে যোগ দিন',
   'Where our alumni are': 'আমাদের অ্যালামনাইরা কোথায় আছেন', '← All batches': '← সব ব্যাচ', 'members': 'সদস্য', 'batches': 'ব্যাচ',
-  'mentors': 'মেন্টর', 'districts & countries': 'জেলা ও দেশ', 'Approve': 'অনুমোদন', 'Reject': 'বাতিল', 'Approve as Admin': 'অ্যাডমিন হিসেবে অনুমোদন',
+  'districts & countries': 'জেলা ও দেশ', 'Approve': 'অনুমোদন', 'Reject': 'বাতিল', 'Approve as Admin': 'অ্যাডমিন হিসেবে অনুমোদন',
   'Reset password': 'পাসওয়ার্ড রিসেট', 'Pending': 'অপেক্ষমাণ', 'Approved': 'অনুমোদিত', 'Backup': 'ব্যাকআপ', 'WhatsApp group': 'হোয়াটসঅ্যাপ গ্রুপ',
   'Save': 'সংরক্ষণ', 'Download members (Excel)': 'সদস্য তালিকা ডাউনলোড (Excel)', 'Need help logging in?': 'লগইনে সাহায্য দরকার?',
-  'Install app': 'অ্যাপ ইনস্টল করুন', 'HSTU ECE Alumni app': 'HSTU ECE Alumni অ্যাপ', 'Check again': 'আবার দেখুন', 'Explore ': 'এক্সপ্লোর',
+  'Install app': 'অ্যাপ ইনস্টল করুন', 'Download for Android (.apk)': 'অ্যান্ড্রয়েড অ্যাপ ডাউনলোড (.apk)', 'Install without download': 'ডাউনলোড ছাড়া ইনস্টল', 'HSTU ECE Alumni app': 'HSTU ECE Alumni অ্যাপ', 'Check again': 'আবার দেখুন', 'Explore ': 'এক্সপ্লোর',
   'Change password (optional)': 'পাসওয়ার্ড পরিবর্তন (ঐচ্ছিক)', 'Password (optional)': 'পাসওয়ার্ড (ঐচ্ছিক)', 'Current password': 'বর্তমান পাসওয়ার্ড',
   'New password': 'নতুন পাসওয়ার্ড', 'View my public profile': 'আমার পাবলিক প্রোফাইল দেখুন', 'Jobs ': 'চাকরি',
   'Mobile number': 'মোবাইল নম্বর', '(optional, used to log in)': '(ঐচ্ছিক, লগইনে লাগে)',
@@ -429,10 +427,6 @@ function profileFields(u = {}, isNew = false) {
           .map(([k, t]) => `<label class="check"><input type="checkbox" name="${k}" value="1" ${(u[k] ?? 1) ? 'checked' : ''}> ${t}</label>`).join('')}
       </div>
     </fieldset>
-    <fieldset><legend>Mentorship</legend>
-      <label class="check"><input type="checkbox" name="mentor" value="1" ${u.mentor ? 'checked' : ''}> I am available to guide students and juniors</label>
-      <div class="mt"><label>Topics I can help with</label><input name="mentor_topics" placeholder="e.g. RF engineering, networking, higher study in Germany" value="${esc(u.mentor_topics)}"></div>
-    </fieldset>
     <fieldset><legend>Emergency contact</legend>
       <p class="small muted" style="margin:0 0 10px">Only you and the admins can see this.</p>
       <div class="grid">
@@ -527,21 +521,17 @@ async function membersPage() {
       <select id="profession">${options(PROFESSIONS, '', 'All professions')}</select>
     </div>
     <div class="chips" id="sectors">
-      <button class="chip mentor-chip" id="mentorChip" type="button">Mentors only</button>
       <button class="chip on" data-v="">All sectors</button>
       ${Object.entries(SECTORS).map(([k, v]) => `<button class="chip" data-v="${k}">${esc(v[0])}</button>`).join('')}
     </div>
     <div class="count" id="count"></div>
     <div class="members" id="list"><div class="loading">Loading…</div></div>`;
   let sector = '';
-  let mentorOnly = false;
-  $('#mentorChip').addEventListener('click', () => { mentorOnly = !mentorOnly; $('#mentorChip').classList.toggle('on', mentorOnly); load(); });
   let timer;
   const load = async () => {
     const p = new URLSearchParams();
     for (const id of ['q', 'batch', 'district', 'profession']) { const v = $('#' + id).value.trim(); if (v) p.set(id, v); }
     if (sector) p.set('sector', sector);
-    if (mentorOnly) p.set('mentor', '1');
     const { members } = await api('/api/members?' + p);
     $('#count').textContent = `${members.length} member${members.length === 1 ? '' : 's'}`;
     $('#list').innerHTML = members.length ? members.map(memberCard).join('') : '<div class="card empty" style="grid-column:1/-1">No members match your search.</div>';
@@ -549,13 +539,16 @@ async function membersPage() {
   $('#q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
   for (const id of ['batch', 'district', 'profession']) $('#' + id).addEventListener('change', load);
   $('#sectors').addEventListener('click', (e) => {
-    const b = e.target.closest('.chip'); if (!b || b.id === 'mentorChip') return;
+    const b = e.target.closest('.chip'); if (!b) return;
     sector = b.dataset.v;
     app.querySelectorAll('#sectors .chip[data-v]').forEach((c) => c.classList.toggle('on', c === b));
     load();
   });
   await load();
 }
+
+// Admins see hidden details; this note reminds them the member chose to hide it from others.
+const hiddenNote = (u, flag) => (u[flag] === 0 && me && me.id !== u.id ? ' <span class="small muted">(hidden from members)</span>' : '');
 
 async function memberPage(id) {
   const { user: u } = await api('/api/members/' + encodeURIComponent(id));
@@ -577,15 +570,14 @@ async function memberPage(id) {
         <dl class="info">
           ${row('Student ID', esc(u.student_id))}
           ${row('Batch', `<a href="#/batch/${encodeURIComponent(u.batch)}">${esc(u.batch)}</a>`)}
-          ${row('Mobile', u.phone ? `<a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>` : '')}
-          ${row('WhatsApp', u.whatsapp ? extLink(waLink(u.whatsapp), u.whatsapp) : '')}
+          ${row('Mobile', u.phone ? `<a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>${hiddenNote(u, 'show_phone')}` : '')}
+          ${row('WhatsApp', u.whatsapp ? extLink(waLink(u.whatsapp), u.whatsapp) + hiddenNote(u, 'show_whatsapp') : '')}
           ${row('LinkedIn', u.linkedin ? extLink(u.linkedin, 'View LinkedIn profile') : '')}
           ${row('Facebook', u.facebook ? extLink(u.facebook, 'View Facebook profile') : '')}
-          ${row('Email', u.email ? `<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>` : '')}
-          ${row('Address', esc(u.address))}
+          ${row('Email', u.email ? `<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>${hiddenNote(u, 'show_email')}` : '')}
+          ${row('Address', u.address ? esc(u.address) + hiddenNote(u, 'show_address') : '')}
           ${row('District / City', esc(u.district))}
           ${row('Experience', u.experience ? esc(u.experience) + ' years' : '')}
-          ${row('Mentoring', u.mentor ? `<span class="tag mentor-tag">Available to mentor</span> ${esc(u.mentor_topics)}` : '')}
           ${row('Emergency contact', u.emergency_name || u.emergency_phone
             ? `${esc(u.emergency_name)}${u.emergency_phone ? ` · <a href="tel:${esc(u.emergency_phone)}">${esc(u.emergency_phone)}</a>` : ''} <span class="small muted">(visible to admins only)</span>` : '')}
         </dl>
@@ -1031,7 +1023,7 @@ async function eventsPage() {
 
 // ---------- explore: batches and places ----------
 async function explorePage() {
-  const { batches, places, mentors } = await api('/api/explore');
+  const { batches, places } = await api('/api/explore');
   const max = Math.max(1, ...places.map((p) => p.n));
   app.innerHTML = `
     ${head('Explore', 'See every batch and where our alumni live and work.')}
@@ -1039,7 +1031,6 @@ async function explorePage() {
       <div class="card"><b>${batches.reduce((a, b) => a + b.n, 0)}</b><span>members</span></div>
       <div class="card"><b>${batches.length}</b><span>batches</span></div>
       <div class="card"><b>${places.length}</b><span>districts &amp; countries</span></div>
-      <div class="card"><b>${mentors}</b><span>mentors</span></div>
     </div>
     <h2 class="section-title">Batches</h2>
     <div class="batch-grid">
@@ -1061,7 +1052,7 @@ function memberCard(u) {
     <h3>${esc(u.name)}</h3>
     ${u.position || u.company ? `<p class="work">${esc(u.position)}${u.position && u.company ? ', ' : ''}${esc(u.company)}</p>` : ''}
     <p>Batch ${esc(u.batch)}${u.district ? ` · ${esc(u.district)}` : ''}</p>
-    <div class="tags">${tag(SECTORS, u.sector)}${tag(PROFESSIONS, u.profession)}${u.mentor ? '<span class="tag mentor-tag">Mentor</span>' : ''}</div>
+    <div class="tags">${tag(SECTORS, u.sector)}${tag(PROFESSIONS, u.profession)}</div>
   </a>`;
 }
 
@@ -1085,12 +1076,17 @@ function appPage() {
   app.innerHTML = `
     <div class="card mid app-page">
       <div class="row" style="gap:18px"><img src="/icons/icon-192.png" alt="" width="84" height="84" style="border-radius:18px">
-        <div>${head('HSTU ECE Alumni app', 'Free · Works on Android and iPhone · No Play Store needed')}</div></div>
+        <div>${head('HSTU ECE Alumni app', 'Free · Android .apk · iPhone · Computer')}</div></div>
       ${installed ? '<p class="help-box">✓ The app is already installed on this device.</p>' : `
-        <button class="btn accent" id="installBtn" ${installPrompt ? '' : 'hidden'}>Install app</button>
+        <div class="row">
+          <a class="btn accent" href="/download/hstu-ece-alumni.apk" download>Download for Android (.apk)</a>
+          <button class="btn ghost" id="installBtn" ${installPrompt ? '' : 'hidden'}>Install without download</button>
+        </div>
         <div class="steps mt">
-          <div class="step"><span>A</span><div><h3>Android (Chrome)</h3>
-            <p class="muted small">Tap <b>Install app</b> above. If you don't see it, open the Chrome menu <b>⋮</b> and choose <b>Install app</b> or <b>Add to Home screen</b>.</p></div></div>
+          <div class="step"><span>A</span><div><h3>Android: install the .apk</h3>
+            <p class="muted small">1. Tap <b>Download for Android (.apk)</b>. 2. Open the downloaded file. 3. If your phone asks, allow
+              <b>"Install unknown apps"</b> for your browser or Files app, then tap <b>Install</b>.
+              The app needs Google Chrome on the phone (almost every Android phone has it).</p></div></div>
           <div class="step"><span>i</span><div><h3>iPhone (Safari)</h3>
             <p class="muted small">Open this site in <b>Safari</b>, tap the <b>Share</b> button, then <b>Add to Home Screen</b>.</p></div></div>
           <div class="step"><span>PC</span><div><h3>Computer (Chrome / Edge)</h3>
@@ -1119,7 +1115,7 @@ async function setupSuperTools(users) {
     status('Preparing…');
     const { users: rows } = await api('/api/admin/export');
     const cols = ['name', 'student_id', 'batch', 'phone', 'email', 'whatsapp', 'linkedin', 'facebook', 'address', 'district', 'sector',
-      'profession', 'company', 'position', 'experience', 'bio', 'mentor', 'mentor_topics', 'emergency_name', 'emergency_phone', 'role', 'status', 'created_at'];
+      'profession', 'company', 'position', 'experience', 'bio', 'show_phone', 'show_whatsapp', 'show_email', 'show_address', 'emergency_name', 'emergency_phone', 'role', 'status', 'created_at'];
     const cell = (v) => {
       let t = v === null || v === undefined ? '' : String(v);
       if (/^[=+\-@]/.test(t)) t = "'" + t; // stop Excel from running it as a formula

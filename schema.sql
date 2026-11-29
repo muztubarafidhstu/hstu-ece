@@ -26,8 +26,6 @@ CREATE TABLE IF NOT EXISTS users (
   show_email INTEGER NOT NULL DEFAULT 1,
   show_whatsapp INTEGER NOT NULL DEFAULT 1,
   show_address INTEGER NOT NULL DEFAULT 1,
-  mentor INTEGER NOT NULL DEFAULT 0,         -- 1 = available to mentor students
-  mentor_topics TEXT,
   photo_id TEXT,        -- photo (file id; contents stored in KV)
   photo_thumb_id TEXT,  -- small copy for lists
   role TEXT NOT NULL DEFAULT 'member',     -- member | admin | super_admin (max 2)

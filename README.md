@@ -31,7 +31,6 @@ No server or hosting to buy.
 - **Jobs:** "Job openings" (vacancies posted by alumni) and "Looking for a job" (CV + summary).
 - **Events:** admins create events; members tap "I'm going" and can see who is coming.
 - **Explore:** every batch (click to see its members) and where alumni live (district / country).
-- **Mentors:** members can mark themselves "available to mentor" with topics; filter "Mentors only".
 - **Privacy:** each member chooses whether others see their mobile, WhatsApp, email and address.
 - **WhatsApp group:** the super admin saves the group invite link; approved members see a "Join WhatsApp group" button.
 - **Backup:** super admins download all members as an Excel (CSV) file and all photos as ZIP files.
@@ -90,3 +89,17 @@ Open http://127.0.0.1:8787
 
 ## Settings
 In `wrangler.toml` → `[vars]`: `MAX_MEMBERS` (default 2000) and `CHAT_KEEP` (default 100).
+
+## Android app (.apk)
+- The APK is at `public/download/hstu-ece-alumni.apk`; the app page (`/#/app`) has a "Download for Android" button.
+- It is a Trusted Web Activity: it opens https://hstu-ece.rafid0.com full-screen in Chrome (package `com.rafid0.hstuece`).
+  The website serves `/.well-known/assetlinks.json` (in `src/index.js`) so Android shows it without an address bar.
+- Source: `android/`. It is signed with the owner's private key `hstu-ece-release.jks`, which is **not** in this repository.
+  Keep that file and its password safe: every future version of the app must be signed with the same key.
+- Rebuild (needs Android SDK 35 + JDK 17+):
+  ```bash
+  cd android
+  HSTU_KEYSTORE=/path/to/hstu-ece-release.jks HSTU_KEYSTORE_PASSWORD=... HSTU_KEY_PASSWORD=... gradle assembleRelease
+  ```
+  Raise `versionCode` in `android/app/build.gradle` for each new version, then copy
+  `android/app/build/outputs/apk/release/app-release.apk` to `public/download/hstu-ece-alumni.apk` and deploy.

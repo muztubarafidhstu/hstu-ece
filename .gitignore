@@ -1,2 +1,6 @@
 node_modules/
 .wrangler/
+
+# app signing key (never commit)
+app-signing-key/
+*.jks
