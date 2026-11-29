@@ -111,17 +111,41 @@ async function route(request, env, url) {
     return serveFile(env, m0[1], url);
   }
 
-  // ---- Teachers' Corner (anyone can view; super admins manage) ----
+  // ---- Teachers' Corner (anyone can view; teachers edit their own card; super admins manage all) ----
   if (path === '/api/teachers' && method === 'GET') {
+    const viewer = await currentUser(request, env);
+    const teacher = await currentTeacher(request, env);
+    const member = viewer && viewer.status === 'approved';
+    const sup = viewer && viewer.role === 'super_admin';
     const { results } = await env.DB.prepare(
-      'SELECT id, name, designation, status, research, email, profile_url, photo_id, photo_thumb_id FROM teachers ORDER BY status, sort_order, name').all();
-    return json({ teachers: results });
+      `SELECT id, name, designation, status, research, email, phone, profile_url, note1, note2, notes_updated_at,
+         photo_id, photo_thumb_id, sort_order, password_hash != '' AS has_login FROM teachers ORDER BY status, sort_order, name`).all();
+    // Mobile numbers only for logged-in members and teachers; login info only for super admins.
+    for (const t of results) {
+      if (!member && !teacher) t.phone = '';
+      if (!sup) delete t.has_login;
+    }
+    return json({ teachers: results, my_teacher_id: teacher ? teacher.id : null });
+  }
+  if (path === '/api/teacher/me' && method === 'GET') {
+    const t = await currentTeacher(request, env);
+    if (!t) fail(401, 'Please log in');
+    return json({ teacher: { id: t.id, name: t.name, email: t.email } });
+  }
+  if (path === '/api/teacher/me' && method === 'POST') {
+    const t = await currentTeacher(request, env);
+    if (!t) fail(401, 'Please log in');
+    return saveTeacher(request, env, t, true);
   }
   if (path === '/api/login' && method === 'POST') return login(request, env);
   if (path === '/api/logout' && method === 'POST') {
     const token = getCookie(request, 'sid');
     if (token) await env.DB.prepare('DELETE FROM sessions WHERE token = ?').bind(token).run();
-    return json({ ok: true }, 200, { 'set-cookie': cookie('sid', '', 0) });
+    const ttoken = getCookie(request, 'tsid');
+    if (ttoken) await env.DB.prepare('DELETE FROM teacher_sessions WHERE token = ?').bind(ttoken).run();
+    return new Response(JSON.stringify({ ok: true }), { headers: new Headers([
+      ['content-type', 'application/json'], ['cache-control', 'no-store'],
+      ['set-cookie', cookie('sid', '', 0)], ['set-cookie', cookie('tsid', '', 0)]]) });
   }
 
   // ---- logged-in endpoints ----
@@ -220,6 +244,22 @@ async function route(request, env, url) {
     requireSuper(me);
     return saveTeacher(request, env, null);
   }
+  if ((m = path.match(/^\/api\/teachers\/(\d+)\/password$/)) && method === 'POST') {
+    // Super admin sets (or resets) a teacher's login password. Teachers log in with their email + this password.
+    requireSuper(me);
+    const t = await env.DB.prepare('SELECT id, email FROM teachers WHERE id = ?').bind(m[1]).first();
+    if (!t) fail(404, 'Teacher not found');
+    if (!t.email) fail(400, 'Add an email for this teacher first. Teachers log in with their email.');
+    const b = await request.json();
+    const pw = String(b.password || '');
+    if (pw.length < 8) fail(400, 'Password must be at least 8 characters');
+    const { hash, salt } = await hashPassword(pw);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE teachers SET password_hash = ?, salt = ? WHERE id = ?').bind(hash, salt, t.id),
+      env.DB.prepare('DELETE FROM teacher_sessions WHERE teacher_id = ?').bind(t.id),
+    ]);
+    return json({ ok: true });
+  }
   if ((m = path.match(/^\/api\/teachers\/(\d+)$/))) {
     requireSuper(me);
     const t = await env.DB.prepare('SELECT * FROM teachers WHERE id = ?').bind(m[1]).first();
@@ -227,6 +267,7 @@ async function route(request, env, url) {
     if (method === 'POST') return saveTeacher(request, env, t);
     if (method === 'DELETE') {
       await env.DB.batch([
+        env.DB.prepare('DELETE FROM teacher_sessions WHERE teacher_id = ?').bind(t.id),
         env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(t.id),
         env.DB.prepare('DELETE FROM files WHERE id IN (?, ?)').bind(t.photo_id || '', t.photo_thumb_id || ''),
       ]);
@@ -485,6 +526,22 @@ async function login(request, env) {
   const b = await request.json();
   const studentId = clean(b.student_id, 30);
   let u;
+  if (b.type === 'teacher') {
+    // Teacher: email + password (password set by a super admin)
+    const email = clean(b.email, 120).toLowerCase();
+    const t = await env.DB.prepare("SELECT * FROM teachers WHERE lower(email) = ? AND password_hash != ''").bind(email).first();
+    if (!t || !(await verifyPassword(String(b.password || ''), t.salt, t.password_hash))) {
+      await recordFailure(env, ip);
+      fail(401, 'Wrong email or password');
+    }
+    const token = randomHex(32);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM teacher_sessions WHERE expires_at < ?').bind(Date.now()),
+      env.DB.prepare('INSERT INTO teacher_sessions (token, teacher_id, expires_at) VALUES (?, ?, ?)')
+        .bind(token, t.id, Date.now() + SESSION_DAYS * 86400 * 1000),
+    ]);
+    return json({ ok: true, teacher: true }, 200, { 'set-cookie': cookie('tsid', token, SESSION_DAYS * 86400) });
+  }
   if (b.type === 'admin') {
     // Admin: student ID + password
     u = await env.DB.prepare("SELECT * FROM users WHERE student_id = ? AND role IN ('admin', 'super_admin')").bind(studentId).first();
@@ -503,6 +560,13 @@ async function login(request, env) {
   }
   const token = await newSession(env, u.id);
   return json({ ok: true }, 200, { 'set-cookie': cookie('sid', token, SESSION_DAYS * 86400) });
+}
+
+async function currentTeacher(request, env) {
+  const token = getCookie(request, 'tsid');
+  if (!token) return null;
+  return env.DB.prepare('SELECT t.* FROM teacher_sessions s JOIN teachers t ON t.id = s.teacher_id WHERE s.token = ? AND s.expires_at > ?')
+    .bind(token, Date.now()).first();
 }
 
 async function currentUser(request, env) {
@@ -786,31 +850,55 @@ async function saveFile(env, ownerId, file, kind, maxBytes) {
 
 // The browser sends two versions: 'photo' (high quality) and 'photo_thumb' (small, for lists).
 // Add or edit a teacher (form data, optional photo).
-async function saveTeacher(request, env, old) {
+// Add or edit a teacher. selfEdit = a teacher editing their own card (cannot change list status or order).
+async function saveTeacher(request, env, old, selfEdit = false) {
   const form = await request.formData();
   const t = {
     name: clean(form.get('name'), 100),
     designation: clean(form.get('designation'), 100),
-    status: form.get('status') === 'former' ? 'former' : 'current',
+    status: selfEdit ? old.status : (form.get('status') === 'former' ? 'former' : 'current'),
     research: clean(form.get('research'), 300),
     email: clean(form.get('email'), 120),
+    phone: checkPhone(form.get('phone'), 'Mobile number'),
     profile_url: clean(form.get('profile_url'), 300),
-    sort_order: Math.max(0, Math.min(999, Number(form.get('sort_order')) || 0)),
+    note1: clean(form.get('note1'), 300),
+    note2: clean(form.get('note2'), 300),
+    sort_order: selfEdit ? old.sort_order : Math.max(0, Math.min(999, Number(form.get('sort_order')) || 0)),
   };
   if (!t.name || !t.designation) fail(400, 'Name and designation are required');
   if (t.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t.email)) fail(400, 'Email is not valid');
+  if (selfEdit && !t.email) fail(400, 'Email is required (you log in with it)');
+  if (t.email) {
+    const dup = await env.DB.prepare('SELECT id FROM teachers WHERE lower(email) = lower(?) AND id != ?').bind(t.email, old ? old.id : 0).first();
+    if (dup) fail(409, 'Another teacher already uses this email');
+  }
+  const notesChanged = !old || t.note1 !== (old.note1 || '') || t.note2 !== (old.note2 || '');
+  // A teacher may change their own password (current password required).
+  let pw = null;
+  const newPw = String(form.get('new_password') || '');
+  if (selfEdit && newPw) {
+    if (!(await verifyPassword(String(form.get('current_password') || ''), old.salt, old.password_hash))) fail(400, 'Current password is wrong');
+    if (newPw.length < 8) fail(400, 'New password must be at least 8 characters');
+    pw = await hashPassword(newPw);
+  }
   if (t.profile_url) {
     if (!/^https?:\/\//i.test(t.profile_url)) t.profile_url = 'https://' + t.profile_url;
     try { const u = new URL(t.profile_url); u.protocol = 'https:'; t.profile_url = u.toString(); } catch { fail(400, 'Profile link is not valid'); }
   }
   let id = old ? old.id : null;
   if (old) {
-    await env.DB.prepare('UPDATE teachers SET name=?, designation=?, status=?, research=?, email=?, profile_url=?, sort_order=? WHERE id=?')
-      .bind(t.name, t.designation, t.status, t.research, t.email, t.profile_url, t.sort_order, id).run();
+    await env.DB.prepare(
+      `UPDATE teachers SET name=?, designation=?, status=?, research=?, email=?, phone=?, profile_url=?, note1=?, note2=?,
+         notes_updated_at=?, sort_order=? WHERE id=?`)
+      .bind(t.name, t.designation, t.status, t.research, t.email, t.phone, t.profile_url, t.note1, t.note2,
+        notesChanged ? Date.now() : old.notes_updated_at, t.sort_order, id).run();
+    if (pw) await env.DB.prepare('UPDATE teachers SET password_hash = ?, salt = ? WHERE id = ?').bind(pw.hash, pw.salt, id).run();
   } else {
     const r = await env.DB.prepare(
-      'INSERT INTO teachers (name, designation, status, research, email, profile_url, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(t.name, t.designation, t.status, t.research, t.email, t.profile_url, t.sort_order, Date.now()).run();
+      `INSERT INTO teachers (name, designation, status, research, email, phone, profile_url, note1, note2, notes_updated_at, sort_order, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(t.name, t.designation, t.status, t.research, t.email, t.phone, t.profile_url, t.note1, t.note2,
+        t.note1 || t.note2 ? Date.now() : null, t.sort_order, Date.now()).run();
     id = r.meta.last_row_id;
   }
   const ph = await savePhotoPair(env, null, form);

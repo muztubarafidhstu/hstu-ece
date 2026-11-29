@@ -88,6 +88,9 @@ const BN = {
   'Current teachers': 'বর্তমান শিক্ষক', 'Former teachers': 'সাবেক শিক্ষক', '🔒 Log in to see more': '🔒 আরও দেখতে লগইন করুন',
   'Want to see more?': 'আরও দেখতে চান?', 'Profile': 'প্রোফাইল', 'Edit': 'সম্পাদনা',
   'Import teachers': 'শিক্ষকদের তথ্য আনুন', 'Import teachers from the HSTU website': 'HSTU ওয়েবসাইট থেকে শিক্ষকদের তথ্য আনুন',
+  'Teacher': 'শিক্ষক', 'Edit my information': 'আমার তথ্য সম্পাদনা', 'Mobile number': 'মোবাইল নম্বর',
+  'Short notice / information 1': 'সংক্ষিপ্ত নোটিশ / তথ্য ১', 'Short notice / information 2': 'সংক্ষিপ্ত নোটিশ / তথ্য ২',
+  'Log in to see mobile numbers.': 'মোবাইল নম্বর দেখতে লগইন করুন।', 'Give login': 'লগইন দিন', 'Reset login password': 'লগইন পাসওয়ার্ড রিসেট',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -133,6 +136,7 @@ if (LANG === 'bn') {
 const app = document.getElementById('app');
 const nav = document.getElementById('nav');
 let me = null;
+let teacher = null; // logged-in teacher (Teachers' Corner only)
 let chatTimer = null;
 
 // ---------- helpers ----------
@@ -261,10 +265,10 @@ function renderNav() {
   const util = $('#util');
   util.innerHTML = `<a href="#/app">Download app</a><span class="sep"></span>
     <button class="lang-btn" id="langBtn" data-notr>${LANG === 'bn' ? 'English' : 'বাংলা'}</button>
-    ${me ? `<span class="sep"></span><span class="who" data-notr>${esc(me.name)}</span><button id="logoutBtn">Logout</button>` : ''}`;
+    ${me || teacher ? `<span class="sep"></span><span class="who" data-notr>${esc((me || teacher).name)}</span><button id="logoutBtn">Logout</button>` : ''}`;
   if (!me) {
-    nav.innerHTML = link('#/search', 'Find alumni') + link('#/teachers', "Teachers' Corner") + link('#/login', 'Login') +
-      `<a href="#/register" class="cta">Register</a>`;
+    nav.innerHTML = link('#/search', 'Find alumni') + link('#/teachers', "Teachers' Corner") +
+      (teacher ? '' : link('#/login', 'Login') + `<a href="#/register" class="cta">Register</a>`);
   } else if (me.status !== 'approved') {
     nav.innerHTML = '';
   } else {
@@ -278,13 +282,14 @@ function renderNav() {
   });
   $('#logoutBtn')?.addEventListener('click', async () => {
     await api('/api/logout', { method: 'POST' }).catch(() => {});
-    me = null; location.hash = '#/'; router();
+    me = null; teacher = null; location.hash = '#/'; router();
   });
 }
 $('#menuBtn').addEventListener('click', () => nav.classList.toggle('open'));
 
 async function loadMe() {
   try { me = (await api('/api/me')).user; } catch { me = null; }
+  try { teacher = (await api('/api/teacher/me')).teacher; } catch { teacher = null; }
 }
 
 function head(title, sub = '') {
@@ -411,9 +416,14 @@ function loginPage() {
       <div class="tabs">
         <button type="button" class="tab active" data-mode="member">Member</button>
         <button type="button" class="tab" data-mode="admin">Admin</button>
+        <button type="button" class="tab" data-mode="teacher">Teacher</button>
       </div>
       <form id="f">
-        <label>Student ID</label><input name="student_id" required autocomplete="username">
+        <div id="studentFields"><label>Student ID</label><input name="student_id" required autocomplete="username"></div>
+        <div id="teacherFields" hidden>
+          <label>Email</label><input name="temail" type="email" autocomplete="username">
+          <label class="mt">Password</label><input name="tpassword" type="password" autocomplete="current-password">
+        </div>
         <div id="memberFields">
           <label class="mt">Mobile number</label>
           <input name="secret" autocomplete="current-password" placeholder="01XXXXXXXXX">
@@ -440,6 +450,9 @@ function loginPage() {
     $('#adminFields').hidden = m !== 'admin';
     $('[name=secret]').required = m === 'member';
     $('[name=password]').required = m === 'admin';
+    $('#studentFields').hidden = m === 'teacher'; $('#teacherFields').hidden = m !== 'teacher';
+    $('[name=student_id]').required = m !== 'teacher';
+    $('[name=temail]').required = $('[name=tpassword]').required = m === 'teacher';
     $('#hint').hidden = m !== 'member';
     $('#err').textContent = '';
   };
@@ -447,12 +460,13 @@ function loginPage() {
   $('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const body = mode === 'admin'
-      ? { type: 'admin', student_id: fd.get('student_id'), password: fd.get('password') }
-      : { type: 'member', student_id: fd.get('student_id'), secret: fd.get('secret') };
+    const body = mode === 'teacher' ? { type: 'teacher', email: fd.get('temail'), password: fd.get('tpassword') }
+      : mode === 'admin'
+        ? { type: 'admin', student_id: fd.get('student_id'), password: fd.get('password') }
+        : { type: 'member', student_id: fd.get('student_id'), secret: fd.get('secret') };
     try {
       await api('/api/login', { method: 'POST', body });
-      await loadMe(); location.hash = '#/members'; router();
+      await loadMe(); location.hash = mode === 'teacher' ? '#/teachers' : '#/members'; router();
     } catch (err) { $('#err').textContent = err.message; }
   });
 }
@@ -1281,27 +1295,41 @@ async function searchPage(arg) {
 
 // ---------- Teachers' Corner ----------
 async function teachersPage(arg) {
-  const { teachers } = await api('/api/teachers');
+  const { teachers, my_teacher_id: myId } = await api('/api/teachers');
   const sup = me && isSuper(me);
   const tab = arg === 'former' ? 'former' : 'current';
   const list = teachers.filter((t) => t.status === tab);
+  const canSeePhone = (me && me.status === 'approved') || !!teacher;
   const card = (t) => `
-    <div class="card teacher">
-      ${t.photo_id ? `<img class="teacher-photo clickable-pub" src="/api/public/photo/${esc(t.photo_thumb_id || t.photo_id)}" data-pub="${esc(t.photo_id)}" alt="">`
+    <div class="card teacher ${t.id === myId ? 'mine' : ''}">
+      ${t.photo_id ? `<img class="teacher-photo" src="/api/public/photo/${esc(t.photo_thumb_id || t.photo_id)}" data-pub="${esc(t.photo_id)}" alt="">`
         : `<div class="teacher-photo">${initials(t.name)}</div>`}
       <div class="teacher-info">
         <h3>${esc(t.name)}</h3>
         <div class="designation">${esc(t.designation)}</div>
         ${t.research ? `<p class="small muted">${esc(t.research)}</p>` : ''}
-        <div class="row small">
-          ${t.email ? `<a href="mailto:${esc(t.email)}">${esc(t.email)}</a>` : ''}
-          ${t.profile_url ? `<a href="${esc(t.profile_url)}" target="_blank" rel="noopener noreferrer">Profile</a>` : ''}
+        <div class="contact small">
+          ${t.phone ? `<a href="tel:${esc(t.phone)}">📞 ${esc(t.phone)}</a>` : ''}
+          ${t.email ? `<a href="mailto:${esc(t.email)}">✉ ${esc(t.email)}</a>` : ''}
+          ${t.profile_url ? `<a href="${esc(t.profile_url)}" target="_blank" rel="noopener noreferrer">Profile ↗</a>` : ''}
         </div>
-        ${sup ? `<div class="row mt"><button class="btn sm ghost" data-edit="${t.id}">Edit</button><button class="btn sm danger" data-del="${t.id}">Remove</button></div>` : ''}
+        ${!canSeePhone ? '<div class="small muted">Log in to see mobile numbers.</div>' : ''}
+        ${[t.note1, t.note2].filter(Boolean).map((n) => `<div class="t-note pre">${esc(n)}</div>`).join('')}
+        ${t.notes_updated_at && (t.note1 || t.note2) ? `<div class="small muted">Updated ${fmtDate(t.notes_updated_at)}</div>` : ''}
+        ${t.id === myId ? `<div class="row mt"><button class="btn sm" data-edit="${t.id}">Edit my information</button></div>` : ''}
+        ${sup ? `<div class="row mt">
+          <button class="btn sm ghost" data-edit="${t.id}">Edit</button>
+          <button class="btn sm ghost" data-pw="${t.id}">${t.has_login ? 'Reset login password' : 'Give login'}</button>
+          <button class="btn sm danger" data-del="${t.id}">Remove</button></div>
+          <div class="small muted">${t.has_login ? '✓ Can log in with ' + esc(t.email) : 'No login yet'}</div>` : ''}
       </div>
     </div>`;
+  const canEdit = sup || !!myId;
   app.innerHTML = `
     ${head("Teachers' Corner", 'Our respected teachers of the Department of Electronics and Communication Engineering.')}
+    ${teacher ? `<div class="card import-box"><div><b>Welcome, ${esc(teacher.name)}</b>
+      <div class="small muted">You can update your photo, mobile number, research area and your 2 short notices.</div></div>
+      ${myId ? `<button class="btn sm" data-edit="${myId}">Edit my information</button>` : ''}</div>` : ''}
     <div class="subtabs">
       <a href="#/teachers" class="${tab === 'current' ? 'on' : ''}">Current teachers</a>
       <a href="#/teachers/former" class="${tab === 'former' ? 'on' : ''}">Former teachers</a>
@@ -1311,51 +1339,89 @@ async function teachersPage(arg) {
         <div class="small muted">Adds the ECE faculty members (photo, designation, research area, email) listed on hstu.ac.bd/cse/ece. Teachers already in the list are skipped.</div></div>
       <button class="btn sm accent" id="tImport">Import teachers</button><span class="small muted" id="tImportStatus"></span>
     </div>` : ''}
-    ${sup ? `<details class="card add-box" id="tBox"><summary id="tSummary">+ Add a teacher</summary>
+    ${canEdit ? `<details class="card add-box" id="tBox" ${sup ? '' : 'hidden'}><summary id="tSummary">+ Add a teacher</summary>
       <form id="tf" class="mt"><input type="hidden" name="id">
         <div class="grid">
           <div class="full photo-pick"><div class="photo-preview"><div class="avatar lg">?</div></div>
             <div><label>Photo</label><input type="file" name="photo" accept="image/*"></div></div>
           <div><label>Name <span class="req">*</span></label><input name="name" required maxlength="100"></div>
           <div><label>Designation <span class="req">*</span></label><input name="designation" required maxlength="100" list="desigList" placeholder="e.g. Professor"></div>
-          <div><label>Status</label><select name="status"><option value="current">Current teacher</option><option value="former">Former teacher</option></select></div>
-          <div><label>Order in list</label><input name="sort_order" type="number" min="0" max="999" value="0"></div>
-          <div class="full"><label>Research area / expertise</label><input name="research" maxlength="300" placeholder="e.g. Wireless communication, VLSI"></div>
+          <div class="sup-only"><label>Status</label><select name="status"><option value="current">Current teacher</option><option value="former">Former teacher</option></select></div>
+          <div class="sup-only"><label>Order in list</label><input name="sort_order" type="number" min="0" max="999" value="0"></div>
+          <div><label>Mobile number</label><input name="phone" type="tel" placeholder="01XXXXXXXXX"></div>
           <div><label>Email</label><input name="email" type="email" maxlength="120"></div>
-          <div><label>Profile link</label><input name="profile_url" maxlength="300" placeholder="University profile page"></div>
+          <div class="full"><label>Research area / expertise</label><input name="research" maxlength="300" placeholder="e.g. Wireless communication, VLSI"></div>
+          <div class="full"><label>Profile link</label><input name="profile_url" maxlength="300" placeholder="University profile page"></div>
+          <div class="full"><label>Short notice / information 1</label><textarea name="note1" maxlength="300" rows="2" placeholder="e.g. Office hours: Sun–Tue, 10am–12pm (Room 305)"></textarea></div>
+          <div class="full"><label>Short notice / information 2</label><textarea name="note2" maxlength="300" rows="2" placeholder="e.g. Looking for thesis students in IoT"></textarea></div>
+          <div class="self-only"><label>Current password</label><input name="current_password" type="password" autocomplete="current-password"></div>
+          <div class="self-only"><label>New password (optional)</label><input name="new_password" type="password" minlength="8" autocomplete="new-password"></div>
         </div>
         <datalist id="desigList">${['Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer', 'Chairman', 'Professor & Chairman'].map((d) => `<option value="${d}">`).join('')}</datalist>
         <div class="error" id="err"></div>
-        <div class="row"><button class="btn" id="tSave">Save teacher</button><button type="button" class="btn ghost" id="tCancel" hidden>Cancel edit</button></div>
+        <div class="row"><button class="btn" id="tSave">Save</button><button type="button" class="btn ghost" id="tCancel" hidden>Cancel edit</button></div>
       </form></details>` : ''}
     <div class="teachers mt">${list.map(card).join('') || `<div class="card empty">No ${tab} teachers added yet.</div>`}</div>`;
 
   app.querySelectorAll('[data-pub]').forEach((img) => img.addEventListener('click', () => {
     const lb = $('#lightbox'); $('img', lb).src = '/api/public/photo/' + img.dataset.pub; lb.hidden = false;
   }));
-  if (!sup) return;
+  if (!canEdit) return;
   const form = $('#tf');
   bindPhotoPreview(form);
+  let selfMode = false;
   const fill = (t) => {
+    selfMode = !!(t && t.id === myId && !sup);
     form.id.value = t ? t.id : '';
-    for (const k of ['name', 'designation', 'status', 'research', 'email', 'profile_url']) form[k].value = t ? (t[k] || '') : (k === 'status' ? tab : '');
+    for (const k of ['name', 'designation', 'status', 'research', 'email', 'phone', 'profile_url', 'note1', 'note2']) {
+      form[k].value = t ? (t[k] || '') : (k === 'status' ? tab : '');
+    }
     form.sort_order.value = t ? (t.sort_order ?? 0) : 0;
+    form.current_password.value = ''; form.new_password.value = '';
+    app.querySelectorAll('#tf .sup-only').forEach((el) => { el.hidden = selfMode; });
+    app.querySelectorAll('#tf .self-only').forEach((el) => { el.hidden = !selfMode; });
     $('.photo-preview', form).innerHTML = t && t.photo_id ? `<img class="avatar lg" src="/api/public/photo/${esc(t.photo_thumb_id || t.photo_id)}" alt="">` : '<div class="avatar lg">?</div>';
-    $('#tSummary').textContent = t ? 'Edit teacher: ' + t.name : '+ Add a teacher';
-    $('#tCancel').hidden = !t;
+    $('#tSummary').textContent = t ? (selfMode ? 'Edit my information' : 'Edit teacher: ' + t.name) : '+ Add a teacher';
+    $('#tCancel').hidden = !t || !sup;
+    $('#tBox').hidden = !sup && !t;
   };
   fill(null);
   app.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
-    fill(teachers.find((t) => String(t.id) === b.dataset.edit)); $('#tBox').open = true; window.scrollTo(0, 0);
+    fill(teachers.find((t) => String(t.id) === b.dataset.edit)); $('#tBox').open = true; $('#tBox').scrollIntoView({ behavior: 'smooth' });
   }));
   $('#tCancel').addEventListener('click', () => fill(null));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('#tSave'); btn.disabled = true;
+    try {
+      const fd = new FormData(form);
+      const photo = form.photo.files[0];
+      fd.delete('photo'); fd.delete('id');
+      if (!selfMode) { fd.delete('current_password'); fd.delete('new_password'); }
+      if (photo) { const { full, thumb } = await makePhotos(photo); fd.append('photo', full, 'photo.jpg'); fd.append('photo_thumb', thumb, 'thumb.jpg'); }
+      const url = selfMode ? '/api/teacher/me' : (form.id.value ? '/api/teachers/' + form.id.value : '/api/teachers');
+      await api(url, { method: 'POST', form: fd });
+      toast('Saved');
+      const target = form.status.value === 'former' ? '#/teachers/former' : '#/teachers';
+      if (location.hash === target || selfMode) teachersPage(arg); else location.hash = target;
+    } catch (err) { $('#err').textContent = err.message; btn.disabled = false; }
+  });
+  if (!sup) return;
+  app.querySelectorAll('[data-pw]').forEach((b) => b.addEventListener('click', async () => {
+    const t = teachers.find((x) => String(x.id) === b.dataset.pw);
+    if (!t.email) { toast('Add an email for this teacher first (Edit), they log in with it.'); return; }
+    const pw = prompt(`Set a login password for ${t.name} (min 8 characters).\nThey will log in with ${t.email} + this password. Tell them the password.`);
+    if (!pw) return;
+    try { await api(`/api/teachers/${t.id}/password`, { method: 'POST', body: { password: pw } }); toast('Login password set'); teachersPage(arg); }
+    catch (err) { toast(err.message); }
+  }));
   $('#tImport').addEventListener('click', async () => {
     const btn = $('#tImport'), status = (t) => { $('#tImportStatus').textContent = t; };
     btn.disabled = true;
     try {
-      const { teachers: list } = await (await fetch('/teachers/hstu-teachers.json')).json();
+      const { teachers: src } = await (await fetch('/teachers/hstu-teachers.json')).json();
       const have = new Set(teachers.map((t) => t.name.trim().toLowerCase()));
-      const todo = list.filter((t) => !have.has(t.name.trim().toLowerCase()));
+      const todo = src.filter((t) => !have.has(t.name.trim().toLowerCase()));
       for (let i = 0; i < todo.length; i++) {
         const t = todo[i];
         status(`Adding ${i + 1} of ${todo.length}: ${t.name}…`);
@@ -1374,20 +1440,6 @@ async function teachersPage(arg) {
     if (!confirm('Remove this teacher from the list?')) return;
     await api('/api/teachers/' + b.dataset.del, { method: 'DELETE' }); teachersPage(arg);
   }));
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('#tSave'); btn.disabled = true;
-    try {
-      const fd = new FormData(form);
-      const photo = form.photo.files[0];
-      fd.delete('photo'); fd.delete('id');
-      if (photo) { const { full, thumb } = await makePhotos(photo); fd.append('photo', full, 'photo.jpg'); fd.append('photo_thumb', thumb, 'thumb.jpg'); }
-      await api(form.id.value ? '/api/teachers/' + form.id.value : '/api/teachers', { method: 'POST', form: fd });
-      toast('Teacher saved');
-      const target = form.status.value === 'former' ? '#/teachers/former' : '#/teachers';
-      if (location.hash === target) teachersPage(arg === 'former' ? 'former' : undefined); else location.hash = target;
-    } catch (err) { $('#err').textContent = err.message; btn.disabled = false; }
-  });
 }
 
 // ---------- start ----------

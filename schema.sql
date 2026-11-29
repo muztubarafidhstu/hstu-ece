@@ -131,8 +131,21 @@ CREATE TABLE IF NOT EXISTS teachers (
   research TEXT,
   email TEXT,
   profile_url TEXT,
+  phone TEXT,
+  note1 TEXT,                               -- two short notices / information written by the teacher
+  note2 TEXT,
+  notes_updated_at INTEGER,
+  password_hash TEXT NOT NULL DEFAULT '',   -- teacher login (email + password set by a super admin)
+  salt TEXT NOT NULL DEFAULT '',
   photo_id TEXT,
   photo_thumb_id TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
+);
+
+-- teacher logins
+CREATE TABLE IF NOT EXISTS teacher_sessions (
+  token TEXT PRIMARY KEY,
+  teacher_id INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
 );

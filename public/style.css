@@ -343,3 +343,8 @@ img.teacher-photo { cursor: zoom-in; }
 @media (max-width: 420px) { .teachers { grid-template-columns: 1fr; } }
 .import-box { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; border-left: 4px solid var(--accent); }
 .import-box > div { flex: 1; min-width: 240px; }
+.teacher.mine { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
+.teacher .contact { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 6px; }
+.teacher .contact a { text-decoration: none; }
+.teacher .contact a:hover { text-decoration: underline; }
+.t-note { background: #fffaf0; border-left: 3px solid var(--accent); border-radius: 6px; padding: 7px 10px; font-size: 13.5px; margin: 6px 0 2px; color: #3b2f17; }
