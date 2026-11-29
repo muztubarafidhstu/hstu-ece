@@ -4,3 +4,4 @@ node_modules/
 # app signing key (never commit)
 app-signing-key/
 *.jks
+hstu-ece-signing-key.zip
