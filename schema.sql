@@ -121,3 +121,18 @@ CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- Teachers' Corner (managed by super admins, visible to everyone)
+CREATE TABLE IF NOT EXISTS teachers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  designation TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'current',   -- current | former
+  research TEXT,
+  email TEXT,
+  profile_url TEXT,
+  photo_id TEXT,
+  photo_thumb_id TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);

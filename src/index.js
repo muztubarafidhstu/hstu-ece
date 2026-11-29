@@ -49,6 +49,7 @@ function json(data, status = 200, headers = {}) {
 async function route(request, env, url) {
   const path = url.pathname;
   const method = request.method;
+  let m0;
 
   // Simple CSRF guard: every state-changing call must come from our own fetch() code.
   if (method !== 'GET' && request.headers.get('x-requested-with') !== 'fetch') fail(403, 'Bad request origin');
@@ -83,6 +84,39 @@ async function route(request, env, url) {
     return json({ admins: results });
   }
   if (path === '/api/register' && method === 'POST') return register(request, env);
+
+  // ---- public (no login): search by name or batch -> only name, batch and small photo ----
+  if (path === '/api/public/search' && method === 'GET') {
+    const q = clean(url.searchParams.get('q'), 60);
+    const batch = clean(url.searchParams.get('batch'), 20);
+    if (q.length < 2 && !batch) return json({ results: [] });
+    const where = ["status = 'approved'"];
+    const args = [];
+    if (q.length >= 2) { args.push(`%${q.replace(/[%_\\]/g, '\\$&')}%`); where.push(`name LIKE ?${args.length} ESCAPE '\\'`); }
+    if (batch) { args.push(batch); where.push(`batch = ?${args.length}`); }
+    const { results } = await env.DB.prepare(
+      `SELECT name, batch, photo_thumb_id FROM users WHERE ${where.join(' AND ')} ORDER BY batch, name LIMIT 60`).bind(...args).all();
+    return json({ results });
+  }
+  if (path === '/api/public/batches' && method === 'GET') {
+    const { results } = await env.DB.prepare("SELECT DISTINCT batch FROM users WHERE status = 'approved' AND batch != '' ORDER BY batch").all();
+    return json({ batches: results.map((r) => r.batch) });
+  }
+  // Public photos: only members' small photos and teachers' photos (nothing else is public).
+  if ((m0 = path.match(/^\/api\/public\/photo\/([a-f0-9]{32})$/)) && method === 'GET') {
+    const ok = await env.DB.prepare(
+      `SELECT 1 AS ok FROM users WHERE status = 'approved' AND photo_thumb_id = ?1
+       UNION SELECT 1 FROM teachers WHERE photo_id = ?1 OR photo_thumb_id = ?1 LIMIT 1`).bind(m0[1]).first();
+    if (!ok) fail(404, 'Not found');
+    return serveFile(env, m0[1], url);
+  }
+
+  // ---- Teachers' Corner (anyone can view; super admins manage) ----
+  if (path === '/api/teachers' && method === 'GET') {
+    const { results } = await env.DB.prepare(
+      'SELECT id, name, designation, status, research, email, profile_url, photo_id, photo_thumb_id FROM teachers ORDER BY status, sort_order, name').all();
+    return json({ teachers: results });
+  }
   if (path === '/api/login' && method === 'POST') return login(request, env);
   if (path === '/api/logout' && method === 'POST') {
     const token = getCookie(request, 'sid');
@@ -179,6 +213,26 @@ async function route(request, env, url) {
       await env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(msg.id).run();
     }
     return json({ ok: true });
+  }
+
+  // ---- Teachers' Corner management (super admins) ----
+  if (path === '/api/teachers' && method === 'POST') {
+    requireSuper(me);
+    return saveTeacher(request, env, null);
+  }
+  if ((m = path.match(/^\/api\/teachers\/(\d+)$/))) {
+    requireSuper(me);
+    const t = await env.DB.prepare('SELECT * FROM teachers WHERE id = ?').bind(m[1]).first();
+    if (!t) fail(404, 'Teacher not found');
+    if (method === 'POST') return saveTeacher(request, env, t);
+    if (method === 'DELETE') {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(t.id),
+        env.DB.prepare('DELETE FROM files WHERE id IN (?, ?)').bind(t.photo_id || '', t.photo_thumb_id || ''),
+      ]);
+      await deleteStored(env, [t.photo_id, t.photo_thumb_id]);
+      return json({ ok: true });
+    }
   }
 
   // ---- explore: batches and places ----
@@ -731,6 +785,45 @@ async function saveFile(env, ownerId, file, kind, maxBytes) {
 }
 
 // The browser sends two versions: 'photo' (high quality) and 'photo_thumb' (small, for lists).
+// Add or edit a teacher (form data, optional photo).
+async function saveTeacher(request, env, old) {
+  const form = await request.formData();
+  const t = {
+    name: clean(form.get('name'), 100),
+    designation: clean(form.get('designation'), 100),
+    status: form.get('status') === 'former' ? 'former' : 'current',
+    research: clean(form.get('research'), 300),
+    email: clean(form.get('email'), 120),
+    profile_url: clean(form.get('profile_url'), 300),
+    sort_order: Math.max(0, Math.min(999, Number(form.get('sort_order')) || 0)),
+  };
+  if (!t.name || !t.designation) fail(400, 'Name and designation are required');
+  if (t.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t.email)) fail(400, 'Email is not valid');
+  if (t.profile_url) {
+    if (!/^https?:\/\//i.test(t.profile_url)) t.profile_url = 'https://' + t.profile_url;
+    try { const u = new URL(t.profile_url); u.protocol = 'https:'; t.profile_url = u.toString(); } catch { fail(400, 'Profile link is not valid'); }
+  }
+  let id = old ? old.id : null;
+  if (old) {
+    await env.DB.prepare('UPDATE teachers SET name=?, designation=?, status=?, research=?, email=?, profile_url=?, sort_order=? WHERE id=?')
+      .bind(t.name, t.designation, t.status, t.research, t.email, t.profile_url, t.sort_order, id).run();
+  } else {
+    const r = await env.DB.prepare(
+      'INSERT INTO teachers (name, designation, status, research, email, profile_url, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(t.name, t.designation, t.status, t.research, t.email, t.profile_url, t.sort_order, Date.now()).run();
+    id = r.meta.last_row_id;
+  }
+  const ph = await savePhotoPair(env, null, form);
+  if (ph) {
+    await env.DB.prepare('UPDATE teachers SET photo_id = ?, photo_thumb_id = ? WHERE id = ?').bind(ph.full, ph.thumb, id).run();
+    if (old) {
+      await env.DB.prepare('DELETE FROM files WHERE id IN (?, ?)').bind(old.photo_id || '', old.photo_thumb_id || '').run();
+      await deleteStored(env, [old.photo_id, old.photo_thumb_id]);
+    }
+  }
+  return json({ ok: true, id });
+}
+
 async function savePhotoPair(env, ownerId, form) {
   const photo = form.get('photo');
   if (!photo || typeof photo !== 'object' || photo.size === 0) return null;

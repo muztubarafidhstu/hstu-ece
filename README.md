@@ -36,6 +36,8 @@ No server or hosting to buy.
 - **Backup:** super admins download all members as an Excel (CSV) file and all photos as ZIP files.
 - **App:** the site can be installed on Android, iPhone and PC home screens (menu link "Download app" on the home page).
 - **Bangla / English** switch in the menu.
+- **Public search (no login):** anyone can search by name or batch and sees only name, batch and small photo.
+- **Teachers' Corner:** current and former teachers (photo, designation, research, email); super admins add/edit/remove.
 - **Login help:** the login page shows admins' WhatsApp buttons (admins who allow showing their WhatsApp).
 
 ## Deploy (one time, from your computer)
@@ -66,6 +68,8 @@ Wrangler creates the `hstu-ece.rafid0.com` DNS record and SSL certificate automa
 Open https://hstu-ece.rafid0.com and **register yourself first**. You become Super Admin and choose your password.
 
 To update the site later: change files and run `npm run deploy` again (data is kept).
+
+**Already set up the database before?** `npm run db:remote` is safe to run again; it only adds new tables (e.g. Teachers' Corner).
 
 **Database set up before the "home town" update?** Run once: `npm run db:upgrade-home` (adds permanent address columns).
 

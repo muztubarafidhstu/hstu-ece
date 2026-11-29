@@ -83,6 +83,10 @@ const BN = {
   'City / area details': 'শহর / এলাকার বিবরণ', 'Home district': 'নিজ জেলা', 'Village / upazila / details': 'গ্রাম / উপজেলা / বিবরণ',
   'Home town': 'নিজ এলাকা', 'Where our alumni live now': 'অ্যালামনাইরা এখন কোথায় থাকেন', 'Home districts': 'নিজ জেলা',
   'Present district: all': 'বর্তমান জেলা: সব', 'Home district: all': 'নিজ জেলা: সব', 'present districts': 'বর্তমান জেলা',
+  'Find alumni': 'অ্যালামনাই খুঁজুন', "Teachers' Corner": 'শিক্ষক কর্নার', 'Teachers': 'শিক্ষকবৃন্দ', 'Find an alumnus': 'অ্যালামনাই খুঁজুন',
+  'Search by name or batch. Log in to see full profiles.': 'নাম বা ব্যাচ দিয়ে খুঁজুন। পূর্ণ প্রোফাইল দেখতে লগইন করুন।', 'Search': 'খুঁজুন',
+  'Current teachers': 'বর্তমান শিক্ষক', 'Former teachers': 'সাবেক শিক্ষক', '🔒 Log in to see more': '🔒 আরও দেখতে লগইন করুন',
+  'Want to see more?': 'আরও দেখতে চান?', 'Profile': 'প্রোফাইল', 'Edit': 'সম্পাদনা',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -258,11 +262,12 @@ function renderNav() {
     <button class="lang-btn" id="langBtn" data-notr>${LANG === 'bn' ? 'English' : 'বাংলা'}</button>
     ${me ? `<span class="sep"></span><span class="who" data-notr>${esc(me.name)}</span><button id="logoutBtn">Logout</button>` : ''}`;
   if (!me) {
-    nav.innerHTML = link('#/login', 'Login') + `<a href="#/register" class="cta">Register</a>`;
+    nav.innerHTML = link('#/search', 'Find alumni') + link('#/teachers', "Teachers' Corner") + link('#/login', 'Login') +
+      `<a href="#/register" class="cta">Register</a>`;
   } else if (me.status !== 'approved') {
     nav.innerHTML = '';
   } else {
-    nav.innerHTML = link('#/members', 'Members') + link('#/explore', 'Explore') + link('#/jobs', 'Jobs') +
+    nav.innerHTML = link('#/members', 'Members') + link('#/teachers', 'Teachers') + link('#/explore', 'Explore') + link('#/jobs', 'Jobs') +
       link('#/events', 'Events') + link('#/notices', 'Notices') + link('#/chat', 'Chat') + link('#/profile', 'My Profile') +
       (isAdmin(me) ? link('#/admin', 'Admin') : '');
   }
@@ -294,13 +299,13 @@ async function router() {
   renderNav();
   window.scrollTo(0, 0);
 
-  if (!me && !['', 'login', 'register', 'app'].includes(page || '')) { location.hash = '#/login'; return; }
+  if (!me && !['', 'login', 'register', 'app', 'search', 'teachers'].includes(page || '')) { location.hash = '#/login'; return; }
   if (me && me.status !== 'approved') return pendingPage();
   if (me && ['', 'login', 'register'].includes(page || '')) { location.hash = '#/members'; return; }
 
   const pages = { '': homePage, login: loginPage, register: registerPage, members: membersPage, member: memberPage,
     jobs: jobsPage, notices: noticesPage, chat: chatPage, profile: profilePage, admin: adminPage,
-    explore: explorePage, batch: batchPage, events: eventsPage, app: appPage };
+    explore: explorePage, batch: batchPage, events: eventsPage, app: appPage, search: searchPage, teachers: teachersPage };
   const fn = pages[page || ''] || homePage;
   try { await fn(arg); } catch (e) {
     if (e.status === 401) { me = null; location.hash = '#/login'; return; }
@@ -364,6 +369,12 @@ async function homePage() {
       </div>
     </section>
 
+    <form class="card home-search" id="homeSearch">
+      <div><b>Find an alumnus</b><div class="small muted">Search by name or batch. Log in to see full profiles.</div></div>
+      <input name="q" placeholder="Type a name…" autocomplete="off">
+      <button class="btn">Search</button>
+    </form>
+
     <h2 class="section-title">What you can do here</h2>
     <div class="features">
       <div class="card feature c-blue"><span class="icon">${ICONS.users}</span><h3>Member directory</h3><p class="muted small">Search by name, mobile, student ID, address or company. Filter by batch, district, sector and profession.</p></div>
@@ -385,6 +396,10 @@ async function homePage() {
       <div class="step"><span>2</span><div><h3>Get approved</h3><p class="muted small">An admin checks that you are an HSTU ECE graduate.</p></div></div>
       <div class="step"><span>3</span><div><h3>Connect</h3><p class="muted small">Log in with your mobile number and student ID.</p></div></div>
     </div>`;
+  $('#homeSearch').addEventListener('submit', (e) => {
+    e.preventDefault();
+    location.hash = '#/search/' + encodeURIComponent(e.target.q.value.trim());
+  });
 }
 
 function loginPage() {
@@ -1221,6 +1236,131 @@ function makeZip(files) {
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
   end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+
+
+// ---------- public search (no login): name, batch and small photo only ----------
+const publicPhoto = (id, name, cls = '') => id
+  ? `<img class="avatar ${cls}" src="/api/public/photo/${esc(id)}" alt="" loading="lazy">`
+  : `<div class="avatar ${cls}">${initials(name)}</div>`;
+
+async function searchPage(arg) {
+  const { batches } = await api('/api/public/batches').catch(() => ({ batches: [] }));
+  app.innerHTML = `
+    ${head('Find alumni', 'Search by name or batch. To see contact details and full profiles, please log in.')}
+    <form class="filters search-filters" id="sf">
+      <input class="search" name="q" placeholder="Type at least 2 letters of a name…" autocomplete="off" value="${esc(arg || '')}">
+      <select name="batch"><option value="">All batches</option>${batches.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}</select>
+      <button class="btn">Search</button>
+    </form>
+    <div class="count" id="count"></div>
+    <div class="members" id="list"></div>
+    ${me ? '' : `<div class="card login-note"><b>Want to see more?</b> <span class="muted">Log in to see jobs, phone numbers, addresses and full profiles.</span>
+      <a class="btn sm" href="#/login">Login</a> <a class="btn sm ghost" href="#/register">Register</a></div>`}`;
+  const form = $('#sf');
+  const run = async () => {
+    const q = form.q.value.trim(), batch = form.batch.value;
+    if (q.length < 2 && !batch) { $('#count').textContent = 'Type a name or choose a batch.'; $('#list').innerHTML = ''; return; }
+    const { results } = await api(`/api/public/search?q=${encodeURIComponent(q)}&batch=${encodeURIComponent(batch)}`);
+    $('#count').textContent = `${results.length} member${results.length === 1 ? '' : 's'}`;
+    $('#list').innerHTML = results.map((r) => `
+      <a class="card member public-card" href="${me ? '#/members' : '#/login'}" title="${me ? 'Open Members page' : 'Log in to see the full profile'}">
+        ${publicPhoto(r.photo_thumb_id, r.name)}
+        <h3>${esc(r.name)}</h3>
+        <p>Batch ${esc(r.batch)}</p>
+        ${me ? '' : '<span class="small lock">🔒 Log in to see more</span>'}
+      </a>`).join('') || '<div class="card empty" style="grid-column:1/-1">No members found.</div>';
+  };
+  let t;
+  form.q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 350); });
+  form.batch.addEventListener('change', run);
+  form.addEventListener('submit', (e) => { e.preventDefault(); run(); });
+  run();
+}
+
+// ---------- Teachers' Corner ----------
+async function teachersPage(arg) {
+  const { teachers } = await api('/api/teachers');
+  const sup = me && isSuper(me);
+  const tab = arg === 'former' ? 'former' : 'current';
+  const list = teachers.filter((t) => t.status === tab);
+  const card = (t) => `
+    <div class="card teacher">
+      ${t.photo_id ? `<img class="teacher-photo clickable-pub" src="/api/public/photo/${esc(t.photo_thumb_id || t.photo_id)}" data-pub="${esc(t.photo_id)}" alt="">`
+        : `<div class="teacher-photo">${initials(t.name)}</div>`}
+      <div class="teacher-info">
+        <h3>${esc(t.name)}</h3>
+        <div class="designation">${esc(t.designation)}</div>
+        ${t.research ? `<p class="small muted">${esc(t.research)}</p>` : ''}
+        <div class="row small">
+          ${t.email ? `<a href="mailto:${esc(t.email)}">${esc(t.email)}</a>` : ''}
+          ${t.profile_url ? `<a href="${esc(t.profile_url)}" target="_blank" rel="noopener noreferrer">Profile</a>` : ''}
+        </div>
+        ${sup ? `<div class="row mt"><button class="btn sm ghost" data-edit="${t.id}">Edit</button><button class="btn sm danger" data-del="${t.id}">Remove</button></div>` : ''}
+      </div>
+    </div>`;
+  app.innerHTML = `
+    ${head("Teachers' Corner", 'Our respected teachers of the Department of Electronics and Communication Engineering.')}
+    <div class="subtabs">
+      <a href="#/teachers" class="${tab === 'current' ? 'on' : ''}">Current teachers</a>
+      <a href="#/teachers/former" class="${tab === 'former' ? 'on' : ''}">Former teachers</a>
+    </div>
+    ${sup ? `<details class="card add-box" id="tBox"><summary id="tSummary">+ Add a teacher</summary>
+      <form id="tf" class="mt"><input type="hidden" name="id">
+        <div class="grid">
+          <div class="full photo-pick"><div class="photo-preview"><div class="avatar lg">?</div></div>
+            <div><label>Photo</label><input type="file" name="photo" accept="image/*"></div></div>
+          <div><label>Name <span class="req">*</span></label><input name="name" required maxlength="100"></div>
+          <div><label>Designation <span class="req">*</span></label><input name="designation" required maxlength="100" list="desigList" placeholder="e.g. Professor"></div>
+          <div><label>Status</label><select name="status"><option value="current">Current teacher</option><option value="former">Former teacher</option></select></div>
+          <div><label>Order in list</label><input name="sort_order" type="number" min="0" max="999" value="0"></div>
+          <div class="full"><label>Research area / expertise</label><input name="research" maxlength="300" placeholder="e.g. Wireless communication, VLSI"></div>
+          <div><label>Email</label><input name="email" type="email" maxlength="120"></div>
+          <div><label>Profile link</label><input name="profile_url" maxlength="300" placeholder="University profile page"></div>
+        </div>
+        <datalist id="desigList">${['Professor', 'Associate Professor', 'Assistant Professor', 'Lecturer', 'Chairman', 'Professor & Chairman'].map((d) => `<option value="${d}">`).join('')}</datalist>
+        <div class="error" id="err"></div>
+        <div class="row"><button class="btn" id="tSave">Save teacher</button><button type="button" class="btn ghost" id="tCancel" hidden>Cancel edit</button></div>
+      </form></details>` : ''}
+    <div class="teachers mt">${list.map(card).join('') || `<div class="card empty">No ${tab} teachers added yet.</div>`}</div>`;
+
+  app.querySelectorAll('[data-pub]').forEach((img) => img.addEventListener('click', () => {
+    const lb = $('#lightbox'); $('img', lb).src = '/api/public/photo/' + img.dataset.pub; lb.hidden = false;
+  }));
+  if (!sup) return;
+  const form = $('#tf');
+  bindPhotoPreview(form);
+  const fill = (t) => {
+    form.id.value = t ? t.id : '';
+    for (const k of ['name', 'designation', 'status', 'research', 'email', 'profile_url']) form[k].value = t ? (t[k] || '') : (k === 'status' ? tab : '');
+    form.sort_order.value = t ? (t.sort_order ?? 0) : 0;
+    $('.photo-preview', form).innerHTML = t && t.photo_id ? `<img class="avatar lg" src="/api/public/photo/${esc(t.photo_thumb_id || t.photo_id)}" alt="">` : '<div class="avatar lg">?</div>';
+    $('#tSummary').textContent = t ? 'Edit teacher: ' + t.name : '+ Add a teacher';
+    $('#tCancel').hidden = !t;
+  };
+  fill(null);
+  app.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+    fill(teachers.find((t) => String(t.id) === b.dataset.edit)); $('#tBox').open = true; window.scrollTo(0, 0);
+  }));
+  $('#tCancel').addEventListener('click', () => fill(null));
+  app.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Remove this teacher from the list?')) return;
+    await api('/api/teachers/' + b.dataset.del, { method: 'DELETE' }); teachersPage(arg);
+  }));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('#tSave'); btn.disabled = true;
+    try {
+      const fd = new FormData(form);
+      const photo = form.photo.files[0];
+      fd.delete('photo'); fd.delete('id');
+      if (photo) { const { full, thumb } = await makePhotos(photo); fd.append('photo', full, 'photo.jpg'); fd.append('photo_thumb', thumb, 'thumb.jpg'); }
+      await api(form.id.value ? '/api/teachers/' + form.id.value : '/api/teachers', { method: 'POST', form: fd });
+      toast('Teacher saved');
+      const target = form.status.value === 'former' ? '#/teachers/former' : '#/teachers';
+      if (location.hash === target) teachersPage(arg === 'former' ? 'former' : undefined); else location.hash = target;
+    } catch (err) { $('#err').textContent = err.message; btn.disabled = false; }
+  });
 }
 
 // ---------- start ----------

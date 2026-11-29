@@ -324,3 +324,20 @@ tr.pending-row td { background: #fffaf0; }
 .lightbox img { max-height: 92vh; border-radius: 8px; }
 .empty { text-align: center; color: var(--muted); padding: 34px; }
 html[lang="bn"] nav a { font-size: 14.5px; }
+
+/* ---------- public search + teachers ---------- */
+.home-search { display: grid; grid-template-columns: 1.1fr 1.6fr auto; gap: 14px; align-items: center; margin-bottom: 36px; border-left: 4px solid var(--primary); }
+@media (max-width: 760px) { .home-search { grid-template-columns: 1fr; } }
+.search-filters { grid-template-columns: 2fr 1fr auto; }
+@media (max-width: 960px) { .search-filters { grid-template-columns: 1fr 1fr; } .search-filters .btn { grid-column: 1 / -1; } }
+.public-card .lock { margin-top: 8px; color: var(--accent-2); font-weight: 600; }
+.login-note { margin-top: 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-left: 4px solid var(--accent); }
+.teachers { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 16px; }
+.teacher { display: flex; gap: 18px; align-items: flex-start; border-top: 3px solid var(--primary); }
+.teacher-photo { flex: none; width: 96px; height: 116px; border-radius: 8px; object-fit: cover; background: #dde4ec; display: grid; place-items: center; font-weight: 700; color: var(--primary); font-size: 28px; }
+img.teacher-photo { cursor: zoom-in; }
+.teacher-info { min-width: 0; }
+.teacher h3 { margin: 0 0 2px; font-size: 17px; color: var(--primary); }
+.teacher .designation { color: var(--accent-2); font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+.teacher p { margin: 0 0 8px; }
+@media (max-width: 420px) { .teachers { grid-template-columns: 1fr; } }
