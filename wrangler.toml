@@ -1,0 +1,20 @@
+name = "hstu-ece-alumni"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Site is served at https://hstu-ece.rafid0.com (rafid0.com DNS is on Cloudflare)
+routes = [{ pattern = "hstu-ece.rafid0.com", custom_domain = true }]
+
+[assets]
+directory = "./public"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hstu_ece"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+MAX_MEMBERS = "200"
+CHAT_KEEP = "100"
