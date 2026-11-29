@@ -1,7 +1,8 @@
--- Run this ONLY if your database was created before this update
--- (it makes the mobile number optional and adds WhatsApp, LinkedIn, Facebook and emergency contact).
+-- ONE-TIME upgrade for databases created before the November 2026 update.
+-- Run it ONCE, right after `npm run db:remote`:
 --   npx wrangler d1 execute hstu_ece --remote --file=migrate-v3.sql
--- All existing members and their data are kept.
+-- It is also safe on a brand-new empty database. All existing members are kept.
+-- Do NOT run it again later: it would reset WhatsApp/LinkedIn/Facebook/privacy/mentor fields.
 CREATE TABLE users_new (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -24,6 +25,12 @@ CREATE TABLE users_new (
   facebook TEXT,
   emergency_name TEXT,
   emergency_phone TEXT,
+  show_phone INTEGER NOT NULL DEFAULT 1,
+  show_email INTEGER NOT NULL DEFAULT 1,
+  show_whatsapp INTEGER NOT NULL DEFAULT 1,
+  show_address INTEGER NOT NULL DEFAULT 1,
+  mentor INTEGER NOT NULL DEFAULT 0,
+  mentor_topics TEXT,
   photo_id TEXT,
   photo_thumb_id TEXT,
   role TEXT NOT NULL DEFAULT 'member',
@@ -38,3 +45,40 @@ FROM users;
 DROP TABLE users;
 ALTER TABLE users_new RENAME TO users;
 CREATE INDEX IF NOT EXISTS idx_users_batch ON users(batch);
+
+-- vacancies posted by alumni
+CREATE TABLE IF NOT EXISTS job_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  company TEXT NOT NULL,
+  location TEXT,
+  job_type TEXT,
+  deadline TEXT,
+  description TEXT NOT NULL,
+  apply TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  place TEXT,
+  event_date TEXT NOT NULL,   -- YYYY-MM-DD or YYYY-MM-DDTHH:MM
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS event_rsvps (
+  event_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (event_id, user_id)
+);
+
+-- site settings, e.g. the WhatsApp group link
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT
+);

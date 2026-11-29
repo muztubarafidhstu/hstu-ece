@@ -5,7 +5,10 @@
     "dev": "wrangler dev",
     "db:local": "wrangler d1 execute hstu_ece --local --file=schema.sql",
     "db:remote": "wrangler d1 execute hstu_ece --remote --file=schema.sql",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "db:upgrade": "wrangler d1 execute hstu_ece --remote --file=migrate-v3.sql"
   },
-  "devDependencies": { "wrangler": "^4.40.0" }
+  "devDependencies": {
+    "wrangler": "^4.40.0"
+  }
 }

@@ -52,6 +52,13 @@ async function route(request, env, url) {
     const sectors = Object.fromEntries(results.map((x) => [x.sector, x.n]));
     return json({ members: r.n, max: Number(env.MAX_MEMBERS || 2000), batches: b.n, sectors });
   }
+  if (path === '/api/help' && method === 'GET') {
+    // Admins' WhatsApp numbers for the login page (only admins who chose to show their WhatsApp).
+    const { results } = await env.DB.prepare(
+      `SELECT name, role, whatsapp FROM users WHERE role IN ('admin', 'super_admin') AND status = 'approved'
+       AND whatsapp IS NOT NULL AND whatsapp != '' AND show_whatsapp = 1 ORDER BY role DESC, name LIMIT 6`).all();
+    return json({ admins: results });
+  }
   if (path === '/api/register' && method === 'POST') return register(request, env);
   if (path === '/api/login' && method === 'POST') return login(request, env);
   if (path === '/api/logout' && method === 'POST') {
@@ -82,7 +89,8 @@ async function route(request, env, url) {
   // job requests
   if (path === '/api/jobs' && method === 'GET') {
     const { results } = await env.DB.prepare(
-      `SELECT j.*, u.name, u.batch, u.phone, u.email, u.photo_id, u.photo_thumb_id FROM jobs j JOIN users u ON u.id = j.user_id
+      `SELECT j.*, u.name, u.batch, CASE WHEN u.show_phone = 1 THEN u.phone ELSE '' END AS phone, u.photo_id, u.photo_thumb_id
+       FROM jobs j JOIN users u ON u.id = j.user_id
        ORDER BY j.created_at DESC LIMIT 200`).all();
     return json({ jobs: results });
   }
@@ -148,6 +156,111 @@ async function route(request, env, url) {
       await env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(msg.id).run();
     }
     return json({ ok: true });
+  }
+
+  // ---- explore: batches and places ----
+  if (path === '/api/explore' && method === 'GET') {
+    const batches = await env.DB.prepare("SELECT batch, COUNT(*) AS n FROM users WHERE status = 'approved' GROUP BY batch ORDER BY batch").all();
+    const places = await env.DB.prepare(
+      "SELECT district AS place, COUNT(*) AS n FROM users WHERE status = 'approved' AND district != '' GROUP BY lower(district) ORDER BY n DESC, place LIMIT 100").all();
+    const mentors = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE status = 'approved' AND mentor = 1").first();
+    return json({ batches: batches.results, places: places.results, mentors: mentors.n });
+  }
+
+  // ---- settings (WhatsApp group link) ----
+  if (path === '/api/settings' && method === 'GET') {
+    const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'whatsapp_group'").first();
+    return json({ whatsapp_group: r ? r.value : '' });
+  }
+  if (path === '/api/admin/settings' && method === 'POST') {
+    if (me.role !== 'super_admin') fail(403, 'Only a super admin can do this');
+    const b = await request.json();
+    let link = clean(b.whatsapp_group, 300);
+    if (link && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+$/.test(link)) fail(400, 'The link must look like https://chat.whatsapp.com/XXXXXXXX');
+    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('whatsapp_group', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(link).run();
+    return json({ ok: true });
+  }
+
+  // ---- job openings (vacancies posted by alumni) ----
+  if (path === '/api/openings' && method === 'GET') {
+    const { results } = await env.DB.prepare(
+      `SELECT o.*, u.name, u.batch, u.photo_thumb_id, u.photo_id FROM job_posts o JOIN users u ON u.id = o.user_id
+       ORDER BY o.created_at DESC LIMIT 200`).all();
+    return json({ openings: results });
+  }
+  if (path === '/api/openings' && method === 'POST') {
+    const b = await request.json();
+    const o = {
+      title: clean(b.title, 150), company: clean(b.company, 150), location: clean(b.location, 100),
+      job_type: ['full_time', 'part_time', 'internship', 'contract', 'remote'].includes(b.job_type) ? b.job_type : 'full_time',
+      deadline: /^\d{4}-\d{2}-\d{2}$/.test(String(b.deadline || '')) ? b.deadline : '',
+      description: clean(b.description, 4000), apply: clean(b.apply, 300),
+    };
+    if (!o.title || !o.company || !o.description) fail(400, 'Job title, company and details are required');
+    if (/^[a-z]+:/i.test(o.apply) && !/^https?:\/\//i.test(o.apply) && !/^mailto:/i.test(o.apply)) fail(400, 'How to apply must be a web link, email or phone number');
+    await env.DB.prepare(
+      `INSERT INTO job_posts (user_id, title, company, location, job_type, deadline, description, apply, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(me.id, o.title, o.company, o.location, o.job_type, o.deadline, o.description, o.apply, Date.now()).run();
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/openings\/(\d+)$/)) && method === 'DELETE') {
+    const o = await env.DB.prepare('SELECT user_id FROM job_posts WHERE id = ?').bind(m[1]).first();
+    if (!o) fail(404, 'Not found');
+    if (o.user_id !== me.id && !ADMIN_ROLES.includes(me.role)) fail(403, 'Not allowed');
+    await env.DB.prepare('DELETE FROM job_posts WHERE id = ?').bind(m[1]).run();
+    return json({ ok: true });
+  }
+
+  // ---- events with "I'm going" ----
+  if (path === '/api/events' && method === 'GET') {
+    const { results } = await env.DB.prepare(
+      `SELECT e.*, (SELECT COUNT(*) FROM event_rsvps r WHERE r.event_id = e.id) AS going,
+         EXISTS(SELECT 1 FROM event_rsvps r WHERE r.event_id = e.id AND r.user_id = ?) AS me_going
+       FROM events e ORDER BY e.event_date DESC LIMIT 100`).bind(me.id).all();
+    return json({ events: results });
+  }
+  if ((m = path.match(/^\/api\/events\/(\d+)\/going$/)) && method === 'GET') {
+    const { results } = await env.DB.prepare(
+      `SELECT u.id, u.name, u.batch, u.photo_thumb_id, u.photo_id FROM event_rsvps r JOIN users u ON u.id = r.user_id
+       WHERE r.event_id = ? ORDER BY r.created_at`).bind(m[1]).all();
+    return json({ people: results });
+  }
+  if (path === '/api/events' && method === 'POST') {
+    requireAdmin(me);
+    const b = await request.json();
+    const title = clean(b.title, 150), place = clean(b.place, 200), description = clean(b.description, 4000);
+    const date = String(b.event_date || '');
+    if (!title || !/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(date)) fail(400, 'Event name and date are required');
+    await env.DB.prepare('INSERT INTO events (user_id, title, description, place, event_date, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(me.id, title, description, place, date, Date.now()).run();
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/events\/(\d+)\/rsvp$/)) && method === 'POST') {
+    const ev = await env.DB.prepare('SELECT id FROM events WHERE id = ?').bind(m[1]).first();
+    if (!ev) fail(404, 'Event not found');
+    const b = await request.json();
+    if (b.going) await env.DB.prepare('INSERT OR IGNORE INTO event_rsvps (event_id, user_id, created_at) VALUES (?, ?, ?)').bind(ev.id, me.id, Date.now()).run();
+    else await env.DB.prepare('DELETE FROM event_rsvps WHERE event_id = ? AND user_id = ?').bind(ev.id, me.id).run();
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/events\/(\d+)$/)) && method === 'DELETE') {
+    requireAdmin(me);
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM event_rsvps WHERE event_id = ?').bind(m[1]),
+      env.DB.prepare('DELETE FROM events WHERE id = ?').bind(m[1]),
+    ]);
+    return json({ ok: true });
+  }
+
+  // ---- backup for super admins (everything except passwords) ----
+  if (path === '/api/admin/export' && method === 'GET') {
+    if (me.role !== 'super_admin') fail(403, 'Only a super admin can do this');
+    const { results } = await env.DB.prepare(
+      `SELECT id, name, student_id, batch, phone, email, whatsapp, linkedin, facebook, address, district, sector, profession,
+         company, position, experience, bio, mentor, mentor_topics, emergency_name, emergency_phone, role, status, photo_id, created_at
+       FROM users ORDER BY batch, name`).all();
+    return json({ users: results });
   }
 
   // ---- admin panel ----
@@ -268,11 +381,12 @@ async function register(request, env) {
   const res = await env.DB.prepare(
     `INSERT INTO users (name, student_id, batch, phone, email, password_hash, salt, address, district, sector,
        profession, company, position, experience, bio, whatsapp, linkedin, facebook, emergency_name, emergency_phone,
-       role, status, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+       show_phone, show_email, show_whatsapp, show_address, mentor, mentor_topics, role, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(p.name, p.student_id, p.batch, p.phone || null, p.email, hash, salt, p.address, p.district, p.sector,
       p.profession, p.company, p.position, p.experience, p.bio, p.whatsapp, p.linkedin, p.facebook, p.emergency_name,
-      p.emergency_phone, first ? 'super_admin' : 'member', first ? 'approved' : 'pending', now)
+      p.emergency_phone, p.show_phone, p.show_email, p.show_whatsapp, p.show_address, p.mentor, p.mentor_topics,
+      first ? 'super_admin' : 'member', first ? 'approved' : 'pending', now)
     .run();
   const userId = res.meta.last_row_id;
 
@@ -342,12 +456,19 @@ async function recordFailure(env, ip) {
 
 function requireAdmin(me) { if (!ADMIN_ROLES.includes(me.role)) fail(403, 'Admins only'); }
 
-async function hashPassword(password, saltHex) {
-  const salt = saltHex || randomHex(16);
+// The Workers free plan allows ~10 ms CPU per request, so we use 10,000 PBKDF2 rounds (logins are also rate-limited).
+// The round count is stored with the salt ("rounds:salt") so it can be raised later without breaking old passwords.
+const PBKDF2_ROUNDS = 10000;
+async function hashPassword(password, saltField) {
+  let rounds = PBKDF2_ROUNDS, salt = randomHex(16);
+  if (saltField) {
+    if (saltField.includes(':')) [rounds, salt] = [Number(saltField.split(':')[0]), saltField.split(':')[1]];
+    else [rounds, salt] = [100000, saltField]; // older format
+  }
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: hexToBytes(salt), iterations: 100000 }, key, 256);
-  return { hash: bytesToHex(new Uint8Array(bits)), salt };
+    { name: 'PBKDF2', hash: 'SHA-256', salt: hexToBytes(salt), iterations: rounds }, key, 256);
+  return { hash: bytesToHex(new Uint8Array(bits)), salt: `${rounds}:${salt}` };
 }
 
 async function verifyPassword(password, salt, expected) {
@@ -382,6 +503,12 @@ function readProfile(form) {
     facebook: socialUrl(form.get('facebook'), ['facebook.com', 'fb.com'], 'Facebook'),
     emergency_name: clean(form.get('emergency_name'), 100),
     emergency_phone: checkPhone(form.get('emergency_phone'), 'Emergency contact number'),
+    show_phone: form.get('show_phone') === '1' ? 1 : 0,
+    show_email: form.get('show_email') === '1' ? 1 : 0,
+    show_whatsapp: form.get('show_whatsapp') === '1' ? 1 : 0,
+    show_address: form.get('show_address') === '1' ? 1 : 0,
+    mentor: form.get('mentor') === '1' ? 1 : 0,
+    mentor_topics: clean(form.get('mentor_topics'), 300),
   };
 }
 
@@ -429,9 +556,11 @@ async function updateProfile(request, env, me) {
   await env.DB.prepare(
     `UPDATE users SET name=?, batch=?, phone=?, email=?, address=?, district=?, sector=?, profession=?, company=?,
        position=?, experience=?, bio=?, whatsapp=?, linkedin=?, facebook=?, emergency_name=?, emergency_phone=?,
+       show_phone=?, show_email=?, show_whatsapp=?, show_address=?, mentor=?, mentor_topics=?,
        password_hash=?, salt=? WHERE id=?`)
     .bind(p.name, p.batch, p.phone || null, p.email, p.address, p.district, p.sector, p.profession, p.company,
       p.position, p.experience, p.bio, p.whatsapp, p.linkedin, p.facebook, p.emergency_name, p.emergency_phone,
+      p.show_phone, p.show_email, p.show_whatsapp, p.show_address, p.mentor, p.mentor_topics,
       pwHash, pwSalt, me.id).run();
 
   const ph = await savePhotoPair(env, me.id, form);
@@ -451,15 +580,16 @@ async function listMembers(env, url) {
   const args = [];
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, '\\$&')}%`;
-    where.push(`(name LIKE ?1 ESCAPE '\\' OR student_id LIKE ?1 ESCAPE '\\' OR phone LIKE ?1 ESCAPE '\\' OR whatsapp LIKE ?1 ESCAPE '\\'
-      OR address LIKE ?1 ESCAPE '\\' OR district LIKE ?1 ESCAPE '\\' OR company LIKE ?1 ESCAPE '\\' OR position LIKE ?1 ESCAPE '\\')`);
+    where.push(`(name LIKE ?1 ESCAPE '\\' OR student_id LIKE ?1 ESCAPE '\\' OR (show_phone = 1 AND phone LIKE ?1 ESCAPE '\\')
+      OR (show_whatsapp = 1 AND whatsapp LIKE ?1 ESCAPE '\\') OR (show_address = 1 AND address LIKE ?1 ESCAPE '\\') OR district LIKE ?1 ESCAPE '\\' OR company LIKE ?1 ESCAPE '\\' OR position LIKE ?1 ESCAPE '\\')`);
     args.push(like);
   }
+  if (url.searchParams.get('mentor') === '1') where.push('mentor = 1');
   for (const key of ['batch', 'district', 'sector', 'profession']) {
     const v = clean(url.searchParams.get(key), 60);
     if (v) { args.push(v); where.push(`${key} = ?${args.length}`); }
   }
-  const sql = `SELECT * FROM users WHERE ${where.join(' AND ')} ORDER BY batch ASC, name ASC LIMIT 300`;
+  const sql = `SELECT * FROM users WHERE ${where.join(' AND ')} ORDER BY batch ASC, name ASC LIMIT 2000`;
   const { results } = await env.DB.prepare(sql).bind(...args).all();
   return json({ members: results.map((u) => publicUser(u)) });
 }
@@ -476,15 +606,22 @@ async function filters(env) {
 // What other members can see. The emergency contact is shown only to the member and to admins.
 function publicUser(u, opts = {}) {
   const { self = false, viewer = null } = typeof opts === 'boolean' ? { self: opts } : opts;
+  const full = self || (viewer && (viewer.id === u.id || ADMIN_ROLES.includes(viewer.role)));
+  const shown = (flag) => full || flag !== 0; // privacy switches (1 = visible to members)
   const out = {
-    id: u.id, name: u.name, student_id: u.student_id, batch: u.batch, phone: u.phone || '', email: u.email,
-    address: u.address, district: u.district, sector: u.sector, profession: u.profession, company: u.company,
-    position: u.position, experience: u.experience, bio: u.bio, photo_id: u.photo_id, photo_thumb_id: u.photo_thumb_id, role: u.role,
-    whatsapp: u.whatsapp || '', linkedin: u.linkedin || '', facebook: u.facebook || '',
+    id: u.id, name: u.name, student_id: u.student_id, batch: u.batch,
+    phone: shown(u.show_phone) ? u.phone || '' : '', email: shown(u.show_email) ? u.email || '' : '',
+    address: shown(u.show_address) ? u.address || '' : '', district: u.district, sector: u.sector, profession: u.profession,
+    company: u.company, position: u.position, experience: u.experience, bio: u.bio, photo_id: u.photo_id,
+    photo_thumb_id: u.photo_thumb_id, role: u.role,
+    whatsapp: shown(u.show_whatsapp) ? u.whatsapp || '' : '', linkedin: u.linkedin || '', facebook: u.facebook || '',
+    mentor: u.mentor ? 1 : 0, mentor_topics: u.mentor_topics || '',
   };
-  if (self || (viewer && (viewer.id === u.id || ADMIN_ROLES.includes(viewer.role)))) {
+  if (full) {
     out.emergency_name = u.emergency_name || '';
     out.emergency_phone = u.emergency_phone || '';
+    out.show_phone = u.show_phone ?? 1; out.show_email = u.show_email ?? 1;
+    out.show_whatsapp = u.show_whatsapp ?? 1; out.show_address = u.show_address ?? 1;
   }
   if (self) { out.status = u.status; out.has_password = !!u.password_hash; }
   return out;
@@ -498,6 +635,8 @@ async function deleteUser(env, id) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM files WHERE owner_id = ?').bind(id),
     env.DB.prepare('DELETE FROM jobs WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM job_posts WHERE user_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM event_rsvps WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM messages WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id),

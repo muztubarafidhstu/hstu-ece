@@ -28,6 +28,16 @@ No server or hosting to buy.
 - Notice Board: admins post (and pin) notices; everyone reads.
 - Chat: one group chat room; only the newest 100 messages are kept, older ones are deleted automatically.
 - Admin page: approve members, make other admins, reset passwords, delete members.
+- **Jobs:** "Job openings" (vacancies posted by alumni) and "Looking for a job" (CV + summary).
+- **Events:** admins create events; members tap "I'm going" and can see who is coming.
+- **Explore:** every batch (click to see its members) and where alumni live (district / country).
+- **Mentors:** members can mark themselves "available to mentor" with topics; filter "Mentors only".
+- **Privacy:** each member chooses whether others see their mobile, WhatsApp, email and address.
+- **WhatsApp group:** the super admin saves the group invite link; approved members see a "Join WhatsApp group" button.
+- **Backup:** super admins download all members as an Excel (CSV) file and all photos as ZIP files.
+- **App:** the site can be installed on Android, iPhone and PC home screens (menu link "Download app" on the home page).
+- **Bangla / English** switch in the menu.
+- **Login help:** the login page shows admins' WhatsApp buttons (admins who allow showing their WhatsApp).
 
 ## Deploy (one time, from your computer)
 

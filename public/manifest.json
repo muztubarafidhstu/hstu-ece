@@ -1,0 +1,15 @@
+{
+  "name": "HSTU ECE Alumni",
+  "short_name": "ECE Alumni",
+  "description": "Alumni network of the Department of Electronics and Communication Engineering, HSTU",
+  "start_url": "/#/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f5f9",
+  "theme_color": "#16324f",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

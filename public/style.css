@@ -17,7 +17,7 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; }
 body {
-  font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+  font-family: "Plus Jakarta Sans", "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
   background: var(--bg); color: var(--text); line-height: 1.55; min-height: 100vh;
   display: flex; flex-direction: column; font-size: 15px;
 }
@@ -245,3 +245,53 @@ tr.pending-row { background: #fffbeb; }
 .lightbox img { max-height: 92vh; border-radius: 8px; }
 .photo-pick { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
 .empty { text-align: center; color: var(--muted); padding: 34px; }
+
+/* ---------- added: app, WhatsApp, jobs tabs, events, explore ---------- */
+.lang-btn { border: 1px solid rgba(255,255,255,.35) !important; }
+.app-banner { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 34px; border-left: 4px solid var(--accent); }
+.app-banner img { border-radius: 14px; }
+.app-banner h3 { margin: 0 0 4px; }
+.app-banner p { margin: 0; }
+.wa-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  background: #e8f8ee; border: 1px solid #b7e4c7; color: #14532d; border-radius: var(--radius); padding: 14px 18px; margin-bottom: 18px;
+}
+.wa-banner .btn.ok { background: #16a34a; }
+.help-box { background: var(--soft); border-radius: 8px; padding: 12px 14px; margin-top: 14px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.subtabs { display: flex; gap: 6px; margin: -6px 0 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.subtabs a { padding: 9px 14px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.subtabs a.on { color: var(--primary); border-bottom-color: var(--accent); }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+@media (max-width: 640px) { .checks { grid-template-columns: 1fr; } }
+.check { display: flex; align-items: center; gap: 8px; font-weight: 500; margin: 0; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--primary); }
+.tag.mentor-tag { background: #fdf3e3; color: #92400e; font-weight: 600; }
+.chip.mentor-chip.on { background: var(--accent); border-color: var(--accent); }
+.tag.expired { background: #fde8e8; color: #9b1c1c; }
+.opening { border-left: 3px solid #2e6bd9; }
+.opening h3 { margin: 0 0 2px; font-size: 17px; }
+.admin-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.admin-tools h3 { margin: 0 0 4px; font-size: 16px; }
+.admin-tools p { margin: 0 0 10px; }
+.event { display: flex; gap: 18px; align-items: flex-start; }
+.event h3 { margin: 0 0 2px; font-size: 17px; }
+.event.past { opacity: .75; }
+.date-badge { flex: none; width: 70px; text-align: center; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+.date-badge b { display: block; font-size: 26px; padding: 6px 0 2px; color: var(--primary); }
+.date-badge span { display: block; font-size: 11px; background: var(--accent); color: #fff; padding: 3px 0; font-weight: 600; }
+.linkish { background: none; border: 0; color: var(--primary-2); text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+.going-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.going-person { display: flex; align-items: center; gap: 8px; text-decoration: none; color: inherit; background: var(--soft); border-radius: 30px; padding: 3px 12px 3px 3px; font-size: 13px; }
+.explore-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 26px; }
+.explore-nums .card { padding: 14px 16px; }
+.explore-nums b { display: block; font-size: 26px; color: var(--primary); font-weight: 800; }
+.explore-nums span { font-size: 13px; color: var(--muted); }
+.batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.batch-tile { text-decoration: none; color: inherit; text-align: center; padding: 18px 10px; border-top: 3px solid var(--accent); transition: transform .15s, box-shadow .15s; }
+.batch-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(16,24,40,.08); }
+.batch-tile b { display: block; font-size: 22px; color: var(--primary); }
+.batch-tile span { font-size: 13px; color: var(--muted); }
+.bar-row.wide { grid-template-columns: 160px 1fr 40px; }
+.app-page .steps { grid-template-columns: 1fr; }
+
+html[lang="bn"] nav a, html[lang="bn"] nav button { font-size: 15px; }
