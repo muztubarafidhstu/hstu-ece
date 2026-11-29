@@ -52,7 +52,7 @@ Copy the `database_id` it prints into `wrangler.toml` (replace `REPLACE_WITH_YOU
 Then create the photo storage and copy its `id` into `wrangler.toml` (replace `REPLACE_WITH_YOUR_KV_NAMESPACE_ID`):
 
 ```bash
-npx wrangler kv namespace create FILES
+npx wrangler kv namespace create hstu-ece-files
 ```
 
 Then:

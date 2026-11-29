@@ -15,10 +15,10 @@ binding = "DB"
 database_name = "hstu_ece"
 database_id = "667a7aa9-5ec5-4822-88e1-2f0093866f88"
 
-# Photos and CVs (Workers KV, 1 GB free). Create with:  npx wrangler kv namespace create FILES
+# Photos and CVs (Workers KV, 1 GB free). Created with:  npx wrangler kv namespace create hstu-ece-files
 [[kv_namespaces]]
 binding = "FILES"
-id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+id = "f89c9c3cdab542c5b1fc3645c47b500b"
 
 [vars]
 MAX_MEMBERS = "2000"
