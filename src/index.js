@@ -98,6 +98,12 @@ async function route(request, env, url) {
       `SELECT name, batch, photo_thumb_id FROM users WHERE ${where.join(' AND ')} ORDER BY batch, name LIMIT 60`).bind(...args).all();
     return json({ results });
   }
+  // Public links (ECE Club Facebook page and group) for the footer and home page.
+  if (path === '/api/public/links' && method === 'GET') {
+    const { results } = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('fb_page', 'fb_group')").all();
+    const o = Object.fromEntries(results.map((r) => [r.key, r.value]));
+    return json({ fb_page: o.fb_page || '', fb_group: o.fb_group || '' }, 200, { 'cache-control': 'public, max-age=300' });
+  }
   if (path === '/api/public/batches' && method === 'GET') {
     const { results } = await env.DB.prepare("SELECT DISTINCT batch FROM users WHERE status = 'approved' AND role != 'teacher' AND batch != '' ORDER BY batch").all();
     return json({ batches: results.map((r) => r.batch) });
@@ -297,15 +303,21 @@ async function route(request, env, url) {
 
   // ---- settings (WhatsApp group link) ----
   if (path === '/api/settings' && method === 'GET') {
-    const r = await env.DB.prepare("SELECT value FROM settings WHERE key = 'whatsapp_group'").first();
-    return json({ whatsapp_group: r ? r.value : '' });
+    const { results } = await env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('whatsapp_group', 'fb_page', 'fb_group')").all();
+    const o = Object.fromEntries(results.map((r) => [r.key, r.value]));
+    return json({ whatsapp_group: o.whatsapp_group || '', fb_page: o.fb_page || '', fb_group: o.fb_group || '' });
   }
   if (path === '/api/admin/settings' && method === 'POST') {
     if (me.role !== 'super_admin') fail(403, 'Only a super admin can do this');
     const b = await request.json();
-    let link = clean(b.whatsapp_group, 300);
-    if (link && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+$/.test(link)) fail(400, 'The link must look like https://chat.whatsapp.com/XXXXXXXX');
-    await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('whatsapp_group', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(link).run();
+    const save = (key, value) => env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(key, value).run();
+    if ('whatsapp_group' in b) {
+      const link = clean(b.whatsapp_group, 300);
+      if (link && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+$/.test(link)) fail(400, 'The link must look like https://chat.whatsapp.com/XXXXXXXX');
+      await save('whatsapp_group', link);
+    }
+    if ('fb_page' in b) await save('fb_page', socialUrl(b.fb_page, ['facebook.com', 'fb.com'], 'Facebook page'));
+    if ('fb_group' in b) await save('fb_group', socialUrl(b.fb_group, ['facebook.com', 'fb.com'], 'Facebook group'));
     return json({ ok: true });
   }
 

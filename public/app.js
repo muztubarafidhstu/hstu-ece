@@ -91,6 +91,7 @@ const BN = {
   'Teacher': 'শিক্ষক', 'Edit my information': 'আমার তথ্য সম্পাদনা', 'Mobile number': 'মোবাইল নম্বর',
   'Short notice / information 1': 'সংক্ষিপ্ত নোটিশ / তথ্য ১', 'Short notice / information 2': 'সংক্ষিপ্ত নোটিশ / তথ্য ২',
   'Log in to see mobile numbers.': 'মোবাইল নম্বর দেখতে লগইন করুন।', 'Give login': 'লগইন দিন', 'Reset login password': 'লগইন পাসওয়ার্ড রিসেট',
+  'Facebook page': 'ফেসবুক পেজ', 'Facebook group': 'ফেসবুক গ্রুপ', 'Save links': 'লিংক সংরক্ষণ',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -381,6 +382,8 @@ async function homePage() {
       <input name="q" placeholder="Type a name…" autocomplete="off">
       <button class="btn">Search</button>
     </form>
+
+    ${fbLinks()}
 
     <h2 class="section-title">What you can do here</h2>
     <div class="features">
@@ -764,6 +767,7 @@ async function chatPage() {
   app.innerHTML = `
     ${head('Chat')}
     ${waBanner(settings.whatsapp_group)}
+    ${fbLinks()}
     <div class="card chat">
       <div class="chat-head"><span>All members</span><span>Only the latest 100 messages are kept</span></div>
       <div class="chat-log" id="log"></div>
@@ -888,9 +892,12 @@ async function adminPage() {
         : 'As an Admin you can approve or reject new members.')}
     ${sup ? `<div class="admin-tools">
       <div class="card">
-        <h3>WhatsApp group</h3>
-        <p class="small muted">Approved members see a "Join WhatsApp group" button. Paste the group's invite link.</p>
-        <div class="row"><input id="waLink" placeholder="https://chat.whatsapp.com/…" style="flex:1;min-width:200px"><button class="btn sm" id="waSave">Save</button></div>
+        <h3>Group &amp; page links</h3>
+        <p class="small muted">WhatsApp is shown only to approved members. The ECE Club Facebook links are shown to everyone (footer, home page, chat).</p>
+        <label>WhatsApp group invite link</label><input id="waLink" placeholder="https://chat.whatsapp.com/…">
+        <label class="mt">ECE Club Facebook page</label><input id="fbPage" placeholder="https://facebook.com/…">
+        <label class="mt">ECE Club Facebook group</label><input id="fbGroup" placeholder="https://facebook.com/groups/…">
+        <div class="row mt"><button class="btn sm" id="waSave">Save links</button></div>
       </div>
       <div class="card">
         <h3>Backup</h3>
@@ -960,6 +967,29 @@ async function adminPage() {
   }));
 }
 
+
+// ---------- ECE Club Facebook links (public) ----------
+let LINKS = { fb_page: '', fb_group: '' };
+const FB_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M22 12a10 10 0 1 0-11.6 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 22 12Z"/></svg>';
+function fbLinks() {
+  if (!LINKS.fb_page && !LINKS.fb_group) return '';
+  return `<div class="fb-box">
+    <div><b>ECE Club, HSTU on Facebook</b><div class="small muted">Follow the page and join the group for news, programs and photos.</div></div>
+    <div class="row">
+      ${LINKS.fb_page ? `<a class="btn fb" href="${esc(LINKS.fb_page)}" target="_blank" rel="noopener noreferrer">${FB_ICON} Facebook page</a>` : ''}
+      ${LINKS.fb_group ? `<a class="btn fb ghost-fb" href="${esc(LINKS.fb_group)}" target="_blank" rel="noopener noreferrer">${FB_ICON} Facebook group</a>` : ''}
+    </div>
+  </div>`;
+}
+async function loadLinks(force) {
+  try { LINKS = await api('/api/public/links' + (force ? '?t=' + Date.now() : '')); } catch { /* ignore */ }
+  const f = $('#footLinks');
+  if (f) {
+    f.innerHTML = LINKS.fb_page || LINKS.fb_group ? `<h4>ECE Club, HSTU</h4>
+      ${LINKS.fb_page ? `<a href="${esc(LINKS.fb_page)}" target="_blank" rel="noopener noreferrer">Facebook page</a>` : ''}
+      ${LINKS.fb_group ? `<a href="${esc(LINKS.fb_group)}" target="_blank" rel="noopener noreferrer">Facebook group</a>` : ''}` : '';
+  }
+}
 
 // ---------- WhatsApp group banner (approved members only) ----------
 function waBanner(link) {
@@ -1180,10 +1210,16 @@ function appPage() {
 
 // ---------- super admin: WhatsApp link + backup ----------
 async function setupSuperTools(users) {
-  try { $('#waLink').value = (await api('/api/settings')).whatsapp_group || ''; } catch { /* ignore */ }
+  try {
+    const st = await api('/api/settings');
+    $('#waLink').value = st.whatsapp_group || ''; $('#fbPage').value = st.fb_page || ''; $('#fbGroup').value = st.fb_group || '';
+  } catch { /* ignore */ }
   $('#waSave').addEventListener('click', async () => {
-    try { await api('/api/admin/settings', { method: 'POST', body: { whatsapp_group: $('#waLink').value.trim() } }); toast('WhatsApp link saved'); }
-    catch (err) { toast(err.message); }
+    try {
+      await api('/api/admin/settings', { method: 'POST', body: {
+        whatsapp_group: $('#waLink').value.trim(), fb_page: $('#fbPage').value.trim(), fb_group: $('#fbGroup').value.trim() } });
+      toast('Links saved'); loadLinks(true);
+    } catch (err) { toast(err.message); }
   });
   const status = (t) => { $('#dlStatus').textContent = t; };
   $('#dlCsv').addEventListener('click', async () => {
@@ -1447,4 +1483,4 @@ async function teachersPage(arg) {
 }
 
 // ---------- start ----------
-loadMe().then(router);
+Promise.all([loadMe(), loadLinks()]).then(router);
