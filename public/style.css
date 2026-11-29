@@ -356,3 +356,5 @@ img.teacher-photo { cursor: zoom-in; }
 .btn.fb.ghost-fb:hover { background: #eef3fc; }
 .foot-inner { grid-template-columns: 2fr 1fr 1fr 1.2fr; }
 @media (max-width: 720px) { .foot-inner { grid-template-columns: 1fr; } }
+a.feature { text-decoration: none; color: inherit; display: block; }
+a.feature::after { content: "Open →"; display: block; margin-top: 12px; font-size: 13px; font-weight: 600; color: var(--primary-2); }

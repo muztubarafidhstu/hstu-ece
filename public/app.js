@@ -292,6 +292,8 @@ $('#menuBtn').addEventListener('click', () => nav.classList.toggle('open'));
 async function loadMe() {
   try { me = (await api('/api/me')).user; } catch { me = null; }
   try { teacher = (await api('/api/teacher/me')).teacher; } catch { teacher = null; }
+  // A teacher's member access may have just been issued by /api/teacher/me: load it now.
+  if (teacher && !me) { try { me = (await api('/api/me')).user; } catch { me = null; } }
 }
 
 function head(title, sub = '') {
@@ -387,10 +389,10 @@ async function homePage() {
 
     <h2 class="section-title">What you can do here</h2>
     <div class="features">
-      <div class="card feature c-blue"><span class="icon">${ICONS.users}</span><h3>Member directory</h3><p class="muted small">Search by name, mobile, student ID, address or company. Filter by batch, district, sector and profession.</p></div>
-      <div class="card feature c-amber"><span class="icon">${ICONS.briefcase}</span><h3>Job requests</h3><p class="muted small">Looking for a job? Share your CV and a short summary so seniors can refer you.</p></div>
-      <div class="card feature c-teal"><span class="icon">${ICONS.megaphone}</span><h3>Notice board</h3><p class="muted small">Reunions, events and department news in one place.</p></div>
-      <div class="card feature c-rose"><span class="icon">${ICONS.chat}</span><h3>Group chat</h3><p class="muted small">Talk with all members. The latest 100 messages are kept.</p></div>
+      <a class="card feature c-blue" href="#/members"><span class="icon">${ICONS.users}</span><h3>Member directory</h3><p class="muted small">Search by name, mobile, student ID, address or company. Filter by batch, district, sector and profession.</p></a>
+      <a class="card feature c-amber" href="#/jobs"><span class="icon">${ICONS.briefcase}</span><h3>Job requests</h3><p class="muted small">Looking for a job? Share your CV and a short summary so seniors can refer you.</p></a>
+      <a class="card feature c-teal" href="#/notices"><span class="icon">${ICONS.megaphone}</span><h3>Notice board</h3><p class="muted small">Reunions, events and department news in one place.</p></a>
+      <a class="card feature c-rose" href="#/chat"><span class="icon">${ICONS.chat}</span><h3>Group chat</h3><p class="muted small">Talk with all members. The latest 100 messages are kept.</p></a>
     </div>
 
     <div class="app-banner card">
