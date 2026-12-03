@@ -180,7 +180,15 @@ async function route(request, env, url) {
   const me = await currentUser(request, env);
   if (!me) fail(401, 'Please log in');
 
-  if (path === '/api/me' && method === 'GET') return json({ user: publicUser(me, { self: true }) });
+  if (path === '/api/me' && method === 'GET') {
+    const user = publicUser(me, { self: true });
+    if (ADMIN_ROLES.includes(me.role) && me.status === 'approved') {
+      // Normal admins approve general members only; super admins see everyone who is waiting.
+      user.pending_count = (await env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM users WHERE status = 'pending' AND role != 'teacher'${me.role === 'super_admin' ? '' : " AND role = 'member'"}`).first()).n;
+    }
+    return json({ user });
+  }
   if (me.status !== 'approved' && path !== '/api/me') fail(403, 'Your account is waiting for admin approval');
 
   if (path === '/api/me' && method === 'PUT') return updateProfile(request, env, me);

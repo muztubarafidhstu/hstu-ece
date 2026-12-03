@@ -275,7 +275,7 @@ function renderNav() {
     <button class="lang-btn" id="langBtn" data-notr>${LANG === 'bn' ? 'English' : 'বাংলা'}</button>
     ${me || teacher ? `<span class="sep"></span>
       ${me && me.status === 'approved' ? `<a href="#/profile" class="who" title="My Profile" data-notr>${esc(me.name)}</a><a href="#/profile" class="util-hide-sm">My Profile</a>
-        ${isAdmin(me) ? '<a href="#/admin" class="util-admin">Admin</a>' : ''}` : `<span class="who" data-notr>${esc((me || teacher).name)}</span>`}
+        ${isAdmin(me) ? `<a href="#/admin" class="util-admin">Admin${me.pending_count ? ` <span class="badge">${me.pending_count}</span>` : ''}</a>` : ''}` : `<span class="who" data-notr>${esc((me || teacher).name)}</span>`}
       <button id="logoutBtn">Logout</button>` : ''}`;
   if (!me) {
     nav.innerHTML = link('#/search', 'Find alumni') + link('#/teachers', "Teachers' Corner") + link('#/memoriam', 'In Memoriam') +
@@ -288,7 +288,7 @@ function renderNav() {
       link('#/jobs', 'Jobs') + link('#/events', 'Events') + link('#/notices', 'Notices') + link('#/chat', 'Chat') +
       link('#/memoriam', 'In Memoriam') +
       link('#/profile', 'My Profile').replace('<a ', '<a data-sm ') +
-      (isAdmin(me) ? link('#/admin', 'Admin').replace('<a ', '<a data-sm ') : '');
+      (isAdmin(me) ? link('#/admin', 'Admin' + (me.pending_count ? ` <span class="badge">${me.pending_count}</span>` : '')).replace('<a ', '<a data-sm ') : '');
   }
   $('#langBtn').addEventListener('click', () => {
     try { localStorage.setItem('lang', LANG === 'bn' ? 'en' : 'bn'); } catch { /* ignore */ }
@@ -601,7 +601,8 @@ async function membersPage() {
   const opt = (arr) => arr.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
   app.innerHTML = `
     ${head('Members')}
-    <div id="clsBox"></div>
+    ${isAdmin(me) && me.pending_count ? `<a class="approve-banner" href="#/admin">
+      <b>${me.pending_count} ${me.pending_count === 1 ? 'person is' : 'people are'} waiting for your approval</b><span>Review now →</span></a>` : ''}
     ${fbLinks()}
     <div class="filters">
       <div class="search"><input id="q" placeholder="Search name, mobile, student ID, address, company…"></div>
@@ -616,7 +617,6 @@ async function membersPage() {
     </div>
     <div class="count" id="count"></div>
     <div class="members" id="list"><div class="loading">Loading…</div></div>`;
-  classBox($('#clsBox'));
   let sector = '';
   let timer;
   const load = async () => {
@@ -743,7 +743,6 @@ async function noticesPage() {
   const admin = isSuper(me);
   app.innerHTML = `
     ${head('Notice Board')}
-    <div id="clsBox"></div>
     ${admin ? `
       <details class="card add-box">
         <summary>+ Post a notice</summary>
@@ -766,7 +765,6 @@ async function noticesPage() {
           <p class="pre">${esc(n.body)}</p>
         </div>`).join('') : '<div class="card empty">No notices yet.</div>'}
     </div>`;
-  classBox($('#clsBox'));
   if (admin) {
     $('#f').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -876,6 +874,7 @@ async function profilePage() {
 }
 
 async function adminPage() {
+  await loadMe(); renderNav(); // refresh the waiting-for-approval number
   if (!isAdmin(me)) { app.innerHTML = '<div class="card empty">Admins only.</div>'; return; }
   const { users, max_super, max_admin } = await api('/api/admin/users');
   const sup = isSuper(me);
@@ -1390,7 +1389,6 @@ async function teachersPage(arg) {
   const canEdit = sup || !!myId;
   app.innerHTML = `
     ${head("Teachers' Corner", 'Our respected teachers of the Department of Electronics and Communication Engineering.')}
-    <div id="clsBox"></div>
     ${teacher ? `<div class="card import-box"><div><b>Welcome, ${esc(teacher.name)}</b>
       <div class="small muted">You can update your photo, mobile number, research area and your 2 short notices.</div></div>
       ${myId ? `<button class="btn sm" data-edit="${myId}">Edit my information</button>` : ''}</div>` : ''}
@@ -1428,7 +1426,6 @@ async function teachersPage(arg) {
       </form></details>` : ''}
     <div class="teachers mt">${list.map(card).join('') || `<div class="card empty">No ${tab} teachers added yet.</div>`}</div>
     <a class="mem-link" href="#/memoriam"><span>${MEM_ICON}</span><div><b>In Memoriam</b><div class="small muted">Remembering the members of our ECE family who are no longer with us.</div></div><span class="go">→</span></a>`;
-  classBox($('#clsBox'));
 
   app.querySelectorAll('[data-pub]').forEach((img) => img.addEventListener('click', () => {
     const lb = $('#lightbox'); $('img', lb).src = '/api/public/photo/' + img.dataset.pub; lb.hidden = false;

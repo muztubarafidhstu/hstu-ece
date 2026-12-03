@@ -417,3 +417,9 @@ nav a[data-sm] { display: none; }
 .cls-day-pick input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cls-sub { margin: 10px 0 0; color: var(--primary); font-size: 14px; border-bottom: 1px solid var(--line); padding-bottom: 3px; }
 @media (max-width: 560px) { .cls-form { grid-template-columns: 1fr 1fr; } .cls-day-pick { grid-column: 1 / -1; justify-self: start; } }
+.badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b42318; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; vertical-align: 1px; }
+.approve-banner { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; text-decoration: none;
+  background: #fff7e6; border: 1px solid #f0d49a; border-left: 4px solid var(--accent); color: #6b4a08; border-radius: var(--radius); padding: 12px 16px; margin-bottom: 18px; }
+.approve-banner span { font-weight: 700; color: var(--primary); }
+.approve-banner:hover { box-shadow: var(--shadow-lg); }
+@media (max-width: 900px) { .utility .util-links .util-admin { display: inline-block; } .util-hide-sm { display: none; } }
