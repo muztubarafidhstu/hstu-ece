@@ -96,6 +96,7 @@ const BN = {
   'A few words of remembrance': 'স্মৃতিচারণ', 'Born (year or date)': 'জন্ম (সাল বা তারিখ)', 'Passed away (year or date)': 'মৃত্যু (সাল বা তারিখ)',
   'Class updates · Today': 'ক্লাস আপডেট · আজ', 'Post': 'পোস্ট', 'No class updates today.': 'আজ কোনো ক্লাস আপডেট নেই।',
   'Short name for class updates': 'ক্লাস আপডেটে আপনার নাম', 'How he / she passed away (one line)': 'কীভাবে মৃত্যুবরণ করেছেন (এক লাইনে)',
+  'Classes': 'ক্লাস', 'Class updates': 'ক্লাস আপডেট',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -271,17 +272,22 @@ function renderNav() {
   const util = $('#util');
   util.innerHTML = `<a href="#/app">Download app</a><span class="sep"></span>
     <button class="lang-btn" id="langBtn" data-notr>${LANG === 'bn' ? 'English' : 'বাংলা'}</button>
-    ${me || teacher ? `<span class="sep"></span><span class="who" data-notr>${esc((me || teacher).name)}</span><button id="logoutBtn">Logout</button>` : ''}`;
+    ${me || teacher ? `<span class="sep"></span>
+      ${me && me.status === 'approved' ? `<a href="#/profile" class="who" title="My Profile" data-notr>${esc(me.name)}</a><a href="#/profile" class="util-hide-sm">My Profile</a>
+        ${isAdmin(me) ? '<a href="#/admin" class="util-admin">Admin</a>' : ''}` : `<span class="who" data-notr>${esc((me || teacher).name)}</span>`}
+      <button id="logoutBtn">Logout</button>` : ''}`;
   if (!me) {
     nav.innerHTML = link('#/search', 'Find alumni') + link('#/teachers', "Teachers' Corner") + link('#/memoriam', 'In Memoriam') +
       (teacher ? '' : link('#/login', 'Login') + `<a href="#/register" class="cta">Register</a>`);
   } else if (me.status !== 'approved') {
     nav.innerHTML = '';
   } else {
-    nav.innerHTML = link('#/members', 'Members') + link('#/teachers', 'Teachers') + link('#/explore', 'Explore') + link('#/jobs', 'Jobs') +
-      link('#/events', 'Events') + link('#/notices', 'Notices') + link('#/chat', 'Chat') +
-      link('#/profile', 'My Profile') +
-      (isAdmin(me) ? link('#/admin', 'Admin') : '');
+    // My Profile and Admin sit in the top bar on computers; on phones they are also in the menu list.
+    nav.innerHTML = link('#/members', 'Members') + link('#/classes', 'Classes') + link('#/teachers', 'Teachers') + link('#/explore', 'Explore') +
+      link('#/jobs', 'Jobs') + link('#/events', 'Events') + link('#/notices', 'Notices') + link('#/chat', 'Chat') +
+      link('#/memoriam', 'In Memoriam') +
+      link('#/profile', 'My Profile').replace('<a ', '<a data-sm ') +
+      (isAdmin(me) ? link('#/admin', 'Admin').replace('<a ', '<a data-sm ') : '');
   }
   $('#langBtn').addEventListener('click', () => {
     try { localStorage.setItem('lang', LANG === 'bn' ? 'en' : 'bn'); } catch { /* ignore */ }
@@ -321,7 +327,7 @@ async function router() {
   const pages = { '': homePage, login: loginPage, register: registerPage, members: membersPage, member: memberPage,
     jobs: jobsPage, notices: noticesPage, chat: chatPage, profile: profilePage, admin: adminPage,
     explore: explorePage, batch: batchPage, events: eventsPage, app: appPage, search: searchPage, teachers: teachersPage,
-    memoriam: memorialPage };
+    memoriam: memorialPage, classes: classesPage };
   const fn = pages[page || ''] || homePage;
   try { await fn(arg); } catch (e) {
     if (e.status === 401) { me = null; location.hash = '#/login'; return; }
@@ -1595,7 +1601,7 @@ const MEM_ICON = '<svg viewBox="0 0 64 64" width="46" height="46" fill="none" st
 
 // ---------- class updates (teachers post; everyone logged in sees) ----------
 // One quick line each: "20, 22 Batch - Dulal Sir - 10-11"
-async function classBox(el) {
+async function classBox(el, full = false) {
   if (!el || !me) return;
   let data;
   try { data = await api('/api/classes'); } catch { el.innerHTML = ''; return; }
@@ -1615,20 +1621,29 @@ async function classBox(el) {
       <input name="time" placeholder="Time: 9:15-10:40" required autocomplete="off">
       <button class="btn sm">Post</button></form><div class="error" id="clsErr"></div>` : ''}
     <ul class="cls-list">${today.map(line).join('') || '<li class="muted small">No class updates today.</li>'}</ul>
-    ${earlier.length ? `<details class="cls-earlier"><summary class="small">Earlier this week (${earlier.length})</summary>
+    ${earlier.length ? `<details class="cls-earlier" ${full ? 'open' : ''}><summary class="small">Earlier this week (${earlier.length})</summary>
       ${Object.keys(byDay).map((d) => `<div class="small muted cls-day">${dayName(d)}</div><ul class="cls-list">${byDay[d].map(line).join('')}</ul>`).join('')}
     </details>` : ''}
   </div>`;
   el.querySelectorAll('[data-cdel]').forEach((b) => b.addEventListener('click', async () => {
     if (!confirm('Remove this class update?')) return;
-    await api('/api/classes/' + b.dataset.cdel, { method: 'DELETE' }); classBox(el);
+    await api('/api/classes/' + b.dataset.cdel, { method: 'DELETE' }); classBox(el, full);
   }));
   $('#clsForm', el)?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
-    try { await api('/api/classes', { method: 'POST', body: { batch: f.batch.value, time: f.time.value } }); classBox(el); }
+    try { await api('/api/classes', { method: 'POST', body: { batch: f.batch.value, time: f.time.value } }); classBox(el, full); }
     catch (err) { $('#clsErr', el).textContent = err.message; }
   });
+}
+
+async function classesPage() {
+  app.innerHTML = `
+    ${head('Class updates', me.role === 'teacher'
+      ? 'Post your class: batch numbers and time. Students see it at once.'
+      : 'Today\'s classes posted by our teachers. Earlier days of this week are below.')}
+    <div id="clsBox" class="cls-page"></div>`;
+  await classBox($('#clsBox'), true);
 }
 
 // ---------- start ----------

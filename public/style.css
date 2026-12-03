@@ -397,3 +397,14 @@ img.mem-photo { cursor: zoom-in; }
 .cls-earlier summary { cursor: pointer; color: var(--primary-2); }
 .cls-day { margin-top: 8px; font-weight: 600; }
 .mem-cause { margin-top: 6px; font-size: 13.5px; color: #4a5563; }
+
+/* menu: My Profile / Admin live in the top bar on computers, in the menu list on phones */
+nav a[data-sm] { display: none; }
+.util-links .util-admin { background: var(--accent); color: #fff !important; border-radius: 4px; padding: 1px 8px !important; text-decoration: none !important; }
+.util-links a.who { color: #fff; }
+@media (max-width: 900px) {
+  nav.open a[data-sm] { display: block; }
+  .util-hide-sm, .util-links .util-admin { display: none; }
+}
+.cls-page .cls { padding: 18px 22px; }
+.cls-page .cls-list li { font-size: 16px; padding: 8px 0; }
