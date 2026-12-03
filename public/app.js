@@ -415,7 +415,8 @@ async function homePage() {
   });
 }
 
-function loginPage() {
+// #/login/admin and #/login/teacher open that tab directly (handy links for admins and teachers).
+function loginPage(arg) {
   let mode = 'member';
   app.innerHTML = `
     <div class="card narrow">
@@ -464,6 +465,7 @@ function loginPage() {
     $('#err').textContent = '';
   };
   app.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setMode(t.dataset.mode)));
+  if (arg === 'admin' || arg === 'teacher') setMode(arg);
   $('#f').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
