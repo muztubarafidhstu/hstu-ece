@@ -115,9 +115,18 @@ async function route(request, env, url) {
   if ((m0 = path.match(/^\/api\/public\/photo\/([a-f0-9]{32})$/)) && method === 'GET') {
     const ok = await env.DB.prepare(
       `SELECT 1 AS ok FROM users WHERE status = 'approved' AND role != 'teacher' AND photo_thumb_id = ?1
-       UNION SELECT 1 FROM teachers WHERE photo_id = ?1 OR photo_thumb_id = ?1 LIMIT 1`).bind(m0[1]).first();
+       UNION SELECT 1 FROM teachers WHERE photo_id = ?1 OR photo_thumb_id = ?1
+       UNION SELECT 1 FROM memorial WHERE photo_id = ?1 OR photo_thumb_id = ?1 LIMIT 1`).bind(m0[1]).first();
     if (!ok) fail(404, 'Not found');
     return serveFile(env, m0[1], url);
+  }
+
+  // ---- In Memoriam (anyone can view; super admins manage) ----
+  if (path === '/api/memorial' && method === 'GET') {
+    const { results } = await env.DB.prepare(
+      `SELECT id, name, kind, batch, designation, born, died, tribute, photo_id, photo_thumb_id, sort_order
+       FROM memorial ORDER BY sort_order, died DESC, name`).all();
+    return json({ people: results });
   }
 
   // ---- Teachers' Corner (anyone can view; teachers edit their own card; super admins manage all) ----
@@ -252,6 +261,23 @@ async function route(request, env, url) {
       await env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(msg.id).run();
     }
     return json({ ok: true });
+  }
+
+  // ---- In Memoriam management (super admins) ----
+  if (path === '/api/memorial' && method === 'POST') { requireSuper(me); return saveMemorial(request, env, null); }
+  if ((m = path.match(/^\/api\/memorial\/(\d+)$/))) {
+    requireSuper(me);
+    const old = await env.DB.prepare('SELECT * FROM memorial WHERE id = ?').bind(m[1]).first();
+    if (!old) fail(404, 'Not found');
+    if (method === 'POST') return saveMemorial(request, env, old);
+    if (method === 'DELETE') {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM memorial WHERE id = ?').bind(old.id),
+        env.DB.prepare('DELETE FROM files WHERE id IN (?, ?)').bind(old.photo_id || '', old.photo_thumb_id || ''),
+      ]);
+      await deleteStored(env, [old.photo_id, old.photo_thumb_id]);
+      return json({ ok: true });
+    }
   }
 
   // ---- Teachers' Corner management (super admins) ----
@@ -899,8 +925,40 @@ async function saveFile(env, ownerId, file, kind, maxBytes) {
   return id;
 }
 
-// The browser sends two versions: 'photo' (high quality) and 'photo_thumb' (small, for lists).
-// Add or edit a teacher (form data, optional photo).
+// Add or edit an In Memoriam entry (form data, optional photo).
+async function saveMemorial(request, env, old) {
+  const form = await request.formData();
+  const kind = ['alumni', 'teacher', 'staff', 'student'].includes(form.get('kind')) ? form.get('kind') : 'alumni';
+  const d = {
+    name: clean(form.get('name'), 100), kind,
+    batch: clean(form.get('batch'), 20), designation: clean(form.get('designation'), 100),
+    born: clean(form.get('born'), 10), died: clean(form.get('died'), 10),
+    tribute: clean(form.get('tribute'), 1000),
+    sort_order: Math.max(0, Math.min(999, Number(form.get('sort_order')) || 0)),
+  };
+  if (!d.name) fail(400, 'Name is required');
+  for (const k of ['born', 'died']) if (d[k] && !/^\d{4}(-\d{2}-\d{2})?$/.test(d[k])) fail(400, 'Dates must be a year (e.g. 2021) or a full date');
+  let id = old ? old.id : null;
+  if (old) {
+    await env.DB.prepare('UPDATE memorial SET name=?, kind=?, batch=?, designation=?, born=?, died=?, tribute=?, sort_order=? WHERE id=?')
+      .bind(d.name, d.kind, d.batch, d.designation, d.born, d.died, d.tribute, d.sort_order, id).run();
+  } else {
+    const r = await env.DB.prepare(
+      'INSERT INTO memorial (name, kind, batch, designation, born, died, tribute, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(d.name, d.kind, d.batch, d.designation, d.born, d.died, d.tribute, d.sort_order, Date.now()).run();
+    id = r.meta.last_row_id;
+  }
+  const ph = await savePhotoPair(env, null, form);
+  if (ph) {
+    await env.DB.prepare('UPDATE memorial SET photo_id = ?, photo_thumb_id = ? WHERE id = ?').bind(ph.full, ph.thumb, id).run();
+    if (old) {
+      await env.DB.prepare('DELETE FROM files WHERE id IN (?, ?)').bind(old.photo_id || '', old.photo_thumb_id || '').run();
+      await deleteStored(env, [old.photo_id, old.photo_thumb_id]);
+    }
+  }
+  return json({ ok: true, id });
+}
+
 // Add or edit a teacher. selfEdit = a teacher editing their own card (cannot change list status or order).
 async function saveTeacher(request, env, old, selfEdit = false) {
   const form = await request.formData();
@@ -965,6 +1023,7 @@ async function saveTeacher(request, env, old, selfEdit = false) {
   return json({ ok: true, id });
 }
 
+// The browser sends two versions: 'photo' (high quality) and 'photo_thumb' (small, for lists).
 async function savePhotoPair(env, ownerId, form) {
   const photo = form.get('photo');
   if (!photo || typeof photo !== 'object' || photo.size === 0) return null;

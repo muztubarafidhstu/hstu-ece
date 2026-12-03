@@ -358,3 +358,26 @@ img.teacher-photo { cursor: zoom-in; }
 @media (max-width: 720px) { .foot-inner { grid-template-columns: 1fr; } }
 a.feature { text-decoration: none; color: inherit; display: block; }
 a.feature::after { content: "Open →"; display: block; margin-top: 12px; font-size: 13px; font-weight: 600; color: var(--primary-2); }
+
+/* ---------- In Memoriam ---------- */
+.mem-head { text-align: center; max-width: 680px; margin: 4px auto 28px; }
+.mem-head h1 { font-size: 30px; }
+.mem-head h1::after { content: ""; display: block; width: 40px; height: 2px; background: #9aa4b2; margin: 10px auto 0; }
+.mem-head p { color: var(--muted); margin: 12px 0 0; line-height: 1.7; }
+.mem-bn { font-size: 15px; }
+.mem-flower { color: #9aa4b2; }
+.mem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+.mem { text-align: center; background: #fbfbfc; border-top: 3px solid #9aa4b2; padding: 26px 20px 22px; }
+.mem-photo { width: 124px; height: 124px; border-radius: 50%; object-fit: cover; margin: 0 auto 12px; display: grid; place-items: center;
+  filter: grayscale(100%); background: #e5e8ec; color: #5f6b7a; font-size: 38px; font-weight: 700; box-shadow: 0 0 0 4px #fff, 0 0 0 5px #d5dae1; }
+img.mem-photo { cursor: zoom-in; }
+.mem h3 { margin: 0 0 2px; color: var(--primary); font-size: 17px; }
+.mem-role { color: var(--muted); font-size: 13.5px; }
+.mem-dates { margin-top: 6px; font-weight: 600; color: #3b4654; letter-spacing: .5px; }
+.mem-tribute { font-style: italic; color: #4a5563; font-size: 14px; margin: 12px 0 0; }
+.mem-link { display: flex; align-items: center; gap: 14px; margin-top: 28px; padding: 16px 20px; background: #fbfbfc; border: 1px solid var(--line); border-top: 3px solid #9aa4b2; border-radius: var(--radius); text-decoration: none; color: inherit; }
+.mem-link:hover { box-shadow: var(--shadow-lg); }
+.mem-link > span:first-child { color: #9aa4b2; flex: none; }
+.mem-link > div { flex: 1; }
+.mem-link b { color: var(--primary); }
+.mem-link .go { color: var(--primary-2); font-size: 20px; }

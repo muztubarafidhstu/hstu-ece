@@ -92,6 +92,8 @@ const BN = {
   'Short notice / information 1': 'সংক্ষিপ্ত নোটিশ / তথ্য ১', 'Short notice / information 2': 'সংক্ষিপ্ত নোটিশ / তথ্য ২',
   'Log in to see mobile numbers.': 'মোবাইল নম্বর দেখতে লগইন করুন।', 'Give login': 'লগইন দিন', 'Reset login password': 'লগইন পাসওয়ার্ড রিসেট',
   'Facebook page': 'ফেসবুক পেজ', 'Facebook group': 'ফেসবুক গ্রুপ', 'Save links': 'লিংক সংরক্ষণ',
+  'In Memoriam': 'স্মরণে', '+ Add a person': '+ একজনকে যুক্ত করুন', 'Was a': 'পরিচয়', 'Alumni': 'অ্যালামনাই', 'Staff': 'কর্মচারী',
+  'A few words of remembrance': 'স্মৃতিচারণ', 'Born (year or date)': 'জন্ম (সাল বা তারিখ)', 'Passed away (year or date)': 'মৃত্যু (সাল বা তারিখ)',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -269,7 +271,7 @@ function renderNav() {
     <button class="lang-btn" id="langBtn" data-notr>${LANG === 'bn' ? 'English' : 'বাংলা'}</button>
     ${me || teacher ? `<span class="sep"></span><span class="who" data-notr>${esc((me || teacher).name)}</span><button id="logoutBtn">Logout</button>` : ''}`;
   if (!me) {
-    nav.innerHTML = link('#/search', 'Find alumni') + link('#/teachers', "Teachers' Corner") +
+    nav.innerHTML = link('#/search', 'Find alumni') + link('#/teachers', "Teachers' Corner") + link('#/memoriam', 'In Memoriam') +
       (teacher ? '' : link('#/login', 'Login') + `<a href="#/register" class="cta">Register</a>`);
   } else if (me.status !== 'approved') {
     nav.innerHTML = '';
@@ -310,13 +312,14 @@ async function router() {
   renderNav();
   window.scrollTo(0, 0);
 
-  if (!me && !['', 'login', 'register', 'app', 'search', 'teachers'].includes(page || '')) { location.hash = '#/login'; return; }
+  if (!me && !['', 'login', 'register', 'app', 'search', 'teachers', 'memoriam'].includes(page || '')) { location.hash = '#/login'; return; }
   if (me && me.status !== 'approved') return pendingPage();
   if (me && ['', 'login', 'register'].includes(page || '')) { location.hash = '#/members'; return; }
 
   const pages = { '': homePage, login: loginPage, register: registerPage, members: membersPage, member: memberPage,
     jobs: jobsPage, notices: noticesPage, chat: chatPage, profile: profilePage, admin: adminPage,
-    explore: explorePage, batch: batchPage, events: eventsPage, app: appPage, search: searchPage, teachers: teachersPage };
+    explore: explorePage, batch: batchPage, events: eventsPage, app: appPage, search: searchPage, teachers: teachersPage,
+    memoriam: memorialPage };
   const fn = pages[page || ''] || homePage;
   try { await fn(arg); } catch (e) {
     if (e.status === 401) { me = null; location.hash = '#/login'; return; }
@@ -1151,7 +1154,8 @@ async function explorePage() {
     <div class="two-col mt">
       <div><h2 class="section-title">Where our alumni live now</h2><div class="card">${bars(places, 'var(--primary-2)')}</div></div>
       <div><h2 class="section-title">Home districts</h2><div class="card">${bars(homes, 'var(--accent)')}</div></div>
-    </div>`;
+    </div>
+    <a class="mem-link" href="#/memoriam"><span>${MEM_ICON}</span><div><b>In Memoriam</b><div class="small muted">Remembering the members of our ECE family who are no longer with us.</div></div><span class="go">→</span></a>`;
 }
 
 function memberCard(u) {
@@ -1407,7 +1411,8 @@ async function teachersPage(arg) {
         <div class="error" id="err"></div>
         <div class="row"><button class="btn" id="tSave">Save</button><button type="button" class="btn ghost" id="tCancel" hidden>Cancel edit</button></div>
       </form></details>` : ''}
-    <div class="teachers mt">${list.map(card).join('') || `<div class="card empty">No ${tab} teachers added yet.</div>`}</div>`;
+    <div class="teachers mt">${list.map(card).join('') || `<div class="card empty">No ${tab} teachers added yet.</div>`}</div>
+    <a class="mem-link" href="#/memoriam"><span>${MEM_ICON}</span><div><b>In Memoriam</b><div class="small muted">Remembering the members of our ECE family who are no longer with us.</div></div><span class="go">→</span></a>`;
 
   app.querySelectorAll('[data-pub]').forEach((img) => img.addEventListener('click', () => {
     const lb = $('#lightbox'); $('img', lb).src = '/api/public/photo/' + img.dataset.pub; lb.hidden = false;
@@ -1492,6 +1497,88 @@ async function teachersPage(arg) {
     await api('/api/teachers/' + b.dataset.del, { method: 'DELETE' }); teachersPage(arg);
   }));
 }
+
+// ---------- In Memoriam ----------
+const MEM_KIND = { alumni: 'Alumni', teacher: 'Teacher', staff: 'Staff', student: 'Student' };
+const yearOf = (d) => (d ? String(d).slice(0, 4) : '');
+const fmtDay = (d) => (d && d.length === 10 ? new Date(d + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : d || '');
+
+async function memorialPage() {
+  const { people } = await api('/api/memorial');
+  const sup = me && isSuper(me);
+  const card = (p) => `
+    <div class="card mem">
+      ${p.photo_id ? `<img class="mem-photo" src="/api/public/photo/${esc(p.photo_thumb_id || p.photo_id)}" data-pub="${esc(p.photo_id)}" alt="">`
+        : `<div class="mem-photo">${initials(p.name)}</div>`}
+      <h3>${esc(p.name)}</h3>
+      <div class="mem-role">${esc(MEM_KIND[p.kind] || 'Alumni')}${p.kind === 'alumni' || p.kind === 'student' ? (p.batch ? ` · Batch ${esc(p.batch)}` : '') : (p.designation ? ` · ${esc(p.designation)}` : '')}</div>
+      ${p.born || p.died ? `<div class="mem-dates" title="${esc(fmtDay(p.born))}${p.born ? ' – ' : ''}${esc(fmtDay(p.died))}">${esc(yearOf(p.born))}${p.born && p.died ? ' – ' : ''}${esc(yearOf(p.died))}</div>` : ''}
+      ${p.tribute ? `<p class="mem-tribute pre">${esc(p.tribute)}</p>` : ''}
+      ${sup ? `<div class="row mt" style="justify-content:center"><button class="btn sm ghost" data-edit="${p.id}">Edit</button><button class="btn sm danger" data-del="${p.id}">Remove</button></div>` : ''}
+    </div>`;
+  app.innerHTML = `
+    <div class="mem-head">
+      <div class="mem-flower" aria-hidden="true">${MEM_ICON}</div>
+      <h1>In Memoriam</h1>
+      <p>We remember with love and respect the members of our ECE family who are no longer with us.<br>
+        <span class="mem-bn" data-notr>যারা আমাদের ছেড়ে চলে গেছেন, তাঁদের প্রতি গভীর শ্রদ্ধা ও ভালোবাসা।</span></p>
+    </div>
+    ${sup ? `<details class="card add-box" id="mBox"><summary id="mSummary">+ Add a person</summary>
+      <form id="mf" class="mt"><input type="hidden" name="id">
+        <div class="grid">
+          <div class="full photo-pick"><div class="photo-preview"><div class="avatar lg">?</div></div>
+            <div><label>Photo</label><input type="file" name="photo" accept="image/*"></div></div>
+          <div><label>Name <span class="req">*</span></label><input name="name" required maxlength="100"></div>
+          <div><label>Was a</label><select name="kind">${Object.entries(MEM_KIND).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+          <div><label>Batch (for alumni / students)</label><input name="batch" maxlength="20" placeholder="e.g. 2012"></div>
+          <div><label>Designation (for teachers / staff)</label><input name="designation" maxlength="100" placeholder="e.g. Associate Professor"></div>
+          <div><label>Born (year or date)</label><input name="born" maxlength="10" placeholder="e.g. 1988 or 1988-05-14"></div>
+          <div><label>Passed away (year or date)</label><input name="died" maxlength="10" placeholder="e.g. 2023 or 2023-02-01"></div>
+          <div class="full"><label>A few words of remembrance</label><textarea name="tribute" maxlength="1000" placeholder="e.g. A kind friend and brilliant engineer, always ready to help juniors."></textarea></div>
+          <div><label>Order in list</label><input name="sort_order" type="number" min="0" max="999" value="0"></div>
+        </div>
+        <div class="error" id="err"></div>
+        <div class="row"><button class="btn" id="mSave">Save</button><button type="button" class="btn ghost" id="mCancel" hidden>Cancel edit</button></div>
+      </form></details>` : ''}
+    <div class="mem-grid">${people.map(card).join('') || '<div class="card empty" style="grid-column:1/-1">No one has been added yet.</div>'}</div>`;
+
+  app.querySelectorAll('[data-pub]').forEach((img) => img.addEventListener('click', () => {
+    const lb = $('#lightbox'); $('img', lb).src = '/api/public/photo/' + img.dataset.pub; lb.hidden = false;
+  }));
+  if (!sup) return;
+  const form = $('#mf');
+  bindPhotoPreview(form);
+  const fill = (p) => {
+    form.id.value = p ? p.id : '';
+    for (const k of ['name', 'kind', 'batch', 'designation', 'born', 'died', 'tribute']) form[k].value = p ? (p[k] || '') : (k === 'kind' ? 'alumni' : '');
+    form.sort_order.value = p ? (p.sort_order ?? 0) : 0;
+    $('.photo-preview', form).innerHTML = p && p.photo_id ? `<img class="avatar lg" src="/api/public/photo/${esc(p.photo_thumb_id || p.photo_id)}" alt="">` : '<div class="avatar lg">?</div>';
+    $('#mSummary').textContent = p ? 'Edit: ' + p.name : '+ Add a person';
+    $('#mCancel').hidden = !p;
+  };
+  app.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => {
+    fill(people.find((p) => String(p.id) === b.dataset.edit)); $('#mBox').open = true; $('#mBox').scrollIntoView({ behavior: 'smooth' });
+  }));
+  $('#mCancel').addEventListener('click', () => fill(null));
+  app.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Remove this person from In Memoriam?')) return;
+    await api('/api/memorial/' + b.dataset.del, { method: 'DELETE' }); memorialPage();
+  }));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('#mSave'); btn.disabled = true;
+    try {
+      const fd = new FormData(form);
+      const photo = form.photo.files[0];
+      fd.delete('photo'); fd.delete('id');
+      if (photo) { const { full, thumb } = await makePhotos(photo); fd.append('photo', full, 'photo.jpg'); fd.append('photo_thumb', thumb, 'thumb.jpg'); }
+      await api(form.id.value ? '/api/memorial/' + form.id.value : '/api/memorial', { method: 'POST', form: fd });
+      toast('Saved'); memorialPage();
+    } catch (err) { $('#err').textContent = err.message; btn.disabled = false; }
+  });
+}
+// a simple, quiet flower drawn with lines
+const MEM_ICON = '<svg viewBox="0 0 64 64" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M32 60V30"/><path d="M32 44c-6-1-10-5-11-10 6 0 10 4 11 10ZM32 50c6-1 10-5 11-10-6 0-10 4-11 10Z"/><path d="M32 30c-4-3-6-8-5-14 4 2 6 6 5 14ZM32 30c4-3 6-8 5-14-4 2-6 6-5 14ZM32 30c-1-6 0-12 0-18 0 6 1 12 0 18Z"/></svg>';
 
 // ---------- start ----------
 Promise.all([loadMe(), loadLinks()]).then(router);

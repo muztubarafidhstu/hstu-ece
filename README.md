@@ -40,6 +40,7 @@ No server or hosting to buy.
 - **Teachers' Corner:** current and former teachers (photo, designation, research, email, mobile, 2 short notices).
   Super admins add/edit/remove teachers and give each teacher a login (email + password).
   Teachers log in (Login → Teacher tab) and edit their own card. Mobile numbers are shown only to logged-in members and teachers.
+- **In Memoriam:** a respectful page for alumni, teachers and staff who have passed away (photo, dates, a few words); super admins add entries, everyone can view.
 - **Login help:** the login page shows admins' WhatsApp buttons (admins who allow showing their WhatsApp).
 
 ## Deploy (one time, from your computer)

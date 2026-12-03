@@ -110,3 +110,19 @@ CREATE TABLE IF NOT EXISTS teacher_sessions (
   teacher_id INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
+
+-- In Memoriam: alumni, teachers and staff who have passed away (super admins manage, everyone can view)
+CREATE TABLE IF NOT EXISTS memorial (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'alumni',   -- alumni | teacher | staff | student
+  batch TEXT,
+  designation TEXT,
+  born TEXT,                             -- year or YYYY-MM-DD
+  died TEXT,
+  tribute TEXT,
+  photo_id TEXT,
+  photo_thumb_id TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
