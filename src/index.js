@@ -333,20 +333,22 @@ async function route(request, env, url) {
        FROM class_updates c LEFT JOIN teachers t ON t.id = c.teacher_id
        WHERE c.day >= ? ORDER BY c.day DESC, c.created_at DESC LIMIT 200`).bind(since).all();
     for (const r of results) r.teacher = r.short_name || shortTeacherName(r.name);
-    return json({ today: dhakaDay(0), classes: results });
+    return json({ today: dhakaDay(0), tomorrow: dhakaDay(1), classes: results });
   }
   if (path === '/api/classes' && method === 'POST') {
     if (me.role !== 'teacher') fail(403, 'Only teachers can post class updates');
     const b = await request.json();
     const batch = clean(b.batch, 60).replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ');
     const time = clean(b.time, 30);
+    // Teachers choose Tomorrow (default) or Today.
+    if (b.day !== undefined && !['today', 'tomorrow'].includes(b.day)) fail(400, 'Choose today or tomorrow');
     if (!/^\d{1,3}(, \d{1,3})*$/.test(batch)) fail(400, 'Batch: write batch numbers separated by commas, e.g. 20, 22, 23');
     if (!time || !/^[0-9:.\- apmAPM]+$/.test(time)) fail(400, 'Time: e.g. 2-3 or 9:15-10:40');
     const teacherId = Number(String(me.student_id).replace('teacher-', '')) || null;
     await env.DB.batch([
       env.DB.prepare('DELETE FROM class_updates WHERE day < ?').bind(dhakaDay(-30)),
       env.DB.prepare('INSERT INTO class_updates (user_id, teacher_id, batch, time, day, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(me.id, teacherId, batch, time, dhakaDay(0), Date.now()),
+        .bind(me.id, teacherId, batch, time, b.day === 'today' ? dhakaDay(0) : dhakaDay(1), Date.now()),
     ]);
     return json({ ok: true });
   }

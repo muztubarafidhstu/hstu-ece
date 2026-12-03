@@ -96,7 +96,8 @@ const BN = {
   'A few words of remembrance': 'স্মৃতিচারণ', 'Born (year or date)': 'জন্ম (সাল বা তারিখ)', 'Passed away (year or date)': 'মৃত্যু (সাল বা তারিখ)',
   'Class updates · Today': 'ক্লাস আপডেট · আজ', 'Post': 'পোস্ট', 'No class updates today.': 'আজ কোনো ক্লাস আপডেট নেই।',
   'Short name for class updates': 'ক্লাস আপডেটে আপনার নাম', 'How he / she passed away (one line)': 'কীভাবে মৃত্যুবরণ করেছেন (এক লাইনে)',
-  'Classes': 'ক্লাস', 'Class updates': 'ক্লাস আপডেট',
+  'Classes': 'ক্লাস', 'Today': 'আজ', 'Tomorrow': 'আগামীকাল', 'No class updates for today.': 'আজকের কোনো ক্লাস আপডেট নেই।',
+  'No class updates for tomorrow yet.': 'আগামীকালের কোনো ক্লাস আপডেট এখনো নেই।', 'Class updates': 'ক্লাস আপডেট',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -1610,17 +1611,25 @@ async function classBox(el, full = false) {
   const line = (c) => `<li><span class="cls-line"><b>${esc(c.batch)} Batch</b> - ${esc(c.teacher)} - <b>${esc(c.time)}</b></span>
     ${c.user_id === me.id || sup ? `<button class="cls-del" data-cdel="${c.id}" title="Remove">✕</button>` : ''}</li>`;
   const today = data.classes.filter((c) => c.day === data.today);
-  const earlier = data.classes.filter((c) => c.day !== data.today);
+  const tomorrow = data.classes.filter((c) => c.day === data.tomorrow);
+  const earlier = data.classes.filter((c) => c.day < data.today);
   const byDay = {};
   for (const c of earlier) (byDay[c.day] = byDay[c.day] || []).push(c);
   const dayName = (d) => new Date(d + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   el.innerHTML = `<div class="card cls">
-    <div class="cls-head"><b>Class updates · Today</b><span class="small muted">${dayName(data.today)}</span></div>
+    <div class="cls-head"><b>Class updates</b></div>
     ${isTeacher ? `<form class="cls-form" id="clsForm">
+      <div class="cls-day-pick" role="radiogroup" aria-label="Day">
+        <label><input type="radio" name="day" value="tomorrow" checked><span>Tomorrow</span></label>
+        <label><input type="radio" name="day" value="today"><span>Today</span></label>
+      </div>
       <input name="batch" placeholder="Batch: 20, 22, 23" required autocomplete="off">
       <input name="time" placeholder="Time: 9:15-10:40" required autocomplete="off">
       <button class="btn sm">Post</button></form><div class="error" id="clsErr"></div>` : ''}
-    <ul class="cls-list">${today.map(line).join('') || '<li class="muted small">No class updates today.</li>'}</ul>
+    <div class="cls-sub"><b>Today</b> <span class="small muted">${dayName(data.today)}</span></div>
+    <ul class="cls-list">${today.map(line).join('') || '<li class="muted small">No class updates for today.</li>'}</ul>
+    <div class="cls-sub"><b>Tomorrow</b> <span class="small muted">${dayName(data.tomorrow)}</span></div>
+    <ul class="cls-list">${tomorrow.map(line).join('') || '<li class="muted small">No class updates for tomorrow yet.</li>'}</ul>
     ${earlier.length ? `<details class="cls-earlier" ${full ? 'open' : ''}><summary class="small">Earlier this week (${earlier.length})</summary>
       ${Object.keys(byDay).map((d) => `<div class="small muted cls-day">${dayName(d)}</div><ul class="cls-list">${byDay[d].map(line).join('')}</ul>`).join('')}
     </details>` : ''}
@@ -1632,7 +1641,7 @@ async function classBox(el, full = false) {
   $('#clsForm', el)?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.target;
-    try { await api('/api/classes', { method: 'POST', body: { batch: f.batch.value, time: f.time.value } }); classBox(el, full); }
+    try { await api('/api/classes', { method: 'POST', body: { batch: f.batch.value, time: f.time.value, day: f.day.value } }); classBox(el, full); }
     catch (err) { $('#clsErr', el).textContent = err.message; }
   });
 }
@@ -1640,8 +1649,8 @@ async function classBox(el, full = false) {
 async function classesPage() {
   app.innerHTML = `
     ${head('Class updates', me.role === 'teacher'
-      ? 'Post your class: batch numbers and time. Students see it at once.'
-      : 'Today\'s classes posted by our teachers. Earlier days of this week are below.')}
+      ? 'Post your class for tomorrow (or today): batch numbers and time. Students see it at once.'
+      : 'Today\'s and tomorrow\'s classes posted by our teachers. Earlier days of this week are below.')}
     <div id="clsBox" class="cls-page"></div>`;
   await classBox($('#clsBox'), true);
 }
