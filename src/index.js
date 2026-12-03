@@ -124,7 +124,7 @@ async function route(request, env, url) {
   // ---- In Memoriam (anyone can view; super admins manage) ----
   if (path === '/api/memorial' && method === 'GET') {
     const { results } = await env.DB.prepare(
-      `SELECT id, name, kind, batch, designation, born, died, tribute, photo_id, photo_thumb_id, sort_order
+      `SELECT id, name, kind, batch, designation, born, died, cause, tribute, photo_id, photo_thumb_id, sort_order, created_by
        FROM memorial ORDER BY sort_order, died DESC, name`).all();
     return json({ people: results });
   }
@@ -136,7 +136,7 @@ async function route(request, env, url) {
     const member = viewer && viewer.status === 'approved';
     const sup = viewer && viewer.role === 'super_admin';
     const { results } = await env.DB.prepare(
-      `SELECT id, name, designation, status, research, email, phone, profile_url, note1, note2, notes_updated_at,
+      `SELECT id, name, short_name, designation, status, research, email, phone, profile_url, note1, note2, notes_updated_at,
          photo_id, photo_thumb_id, sort_order, password_hash != '' AS has_login FROM teachers ORDER BY status, sort_order, name`).all();
     // Mobile numbers only for logged-in members and teachers; login info only for super admins.
     for (const t of results) {
@@ -263,14 +263,15 @@ async function route(request, env, url) {
     return json({ ok: true });
   }
 
-  // ---- In Memoriam management (super admins) ----
-  if (path === '/api/memorial' && method === 'POST') { requireSuper(me); return saveMemorial(request, env, null); }
+  // ---- In Memoriam management: teachers and admins add/edit; super admins or the person who added it can remove ----
+  if (path === '/api/memorial' && method === 'POST') { requireStaff(me); return saveMemorial(request, env, null, me); }
   if ((m = path.match(/^\/api\/memorial\/(\d+)$/))) {
-    requireSuper(me);
+    requireStaff(me);
     const old = await env.DB.prepare('SELECT * FROM memorial WHERE id = ?').bind(m[1]).first();
     if (!old) fail(404, 'Not found');
-    if (method === 'POST') return saveMemorial(request, env, old);
+    if (method === 'POST') return saveMemorial(request, env, old, me);
     if (method === 'DELETE') {
+      if (me.role !== 'super_admin' && old.created_by !== me.id) fail(403, 'Only a super admin or the person who added it can remove it');
       await env.DB.batch([
         env.DB.prepare('DELETE FROM memorial WHERE id = ?').bind(old.id),
         env.DB.prepare('DELETE FROM files WHERE id IN (?, ?)').bind(old.photo_id || '', old.photo_thumb_id || ''),
@@ -318,6 +319,39 @@ async function route(request, env, url) {
       if (acc) await deleteUser(env, acc.id);
       return json({ ok: true });
     }
+  }
+
+  // ---- class updates: teachers post "batch + time"; every logged-in member and teacher sees them ----
+  if (path === '/api/classes' && method === 'GET') {
+    const since = dhakaDay(-6);
+    const { results } = await env.DB.prepare(
+      `SELECT c.id, c.batch, c.time, c.day, c.created_at, c.user_id, t.name, t.short_name
+       FROM class_updates c LEFT JOIN teachers t ON t.id = c.teacher_id
+       WHERE c.day >= ? ORDER BY c.day DESC, c.created_at DESC LIMIT 200`).bind(since).all();
+    for (const r of results) r.teacher = r.short_name || shortTeacherName(r.name);
+    return json({ today: dhakaDay(0), classes: results });
+  }
+  if (path === '/api/classes' && method === 'POST') {
+    if (me.role !== 'teacher') fail(403, 'Only teachers can post class updates');
+    const b = await request.json();
+    const batch = clean(b.batch, 60).replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ');
+    const time = clean(b.time, 30);
+    if (!/^\d{1,3}(, \d{1,3})*$/.test(batch)) fail(400, 'Batch: write batch numbers separated by commas, e.g. 20, 22, 23');
+    if (!time || !/^[0-9:.\- apmAPM]+$/.test(time)) fail(400, 'Time: e.g. 2-3 or 9:15-10:40');
+    const teacherId = Number(String(me.student_id).replace('teacher-', '')) || null;
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM class_updates WHERE day < ?').bind(dhakaDay(-30)),
+      env.DB.prepare('INSERT INTO class_updates (user_id, teacher_id, batch, time, day, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(me.id, teacherId, batch, time, dhakaDay(0), Date.now()),
+    ]);
+    return json({ ok: true });
+  }
+  if ((m = path.match(/^\/api\/classes\/(\d+)$/)) && method === 'DELETE') {
+    const c = await env.DB.prepare('SELECT user_id FROM class_updates WHERE id = ?').bind(m[1]).first();
+    if (!c) fail(404, 'Not found');
+    if (c.user_id !== me.id && me.role !== 'super_admin') fail(403, 'Not allowed');
+    await env.DB.prepare('DELETE FROM class_updates WHERE id = ?').bind(m[1]).run();
+    return json({ ok: true });
   }
 
   // ---- explore: batches and places ----
@@ -677,6 +711,18 @@ async function recordFailure(env, ip) {
 }
 
 function requireAdmin(me) { if (!ADMIN_ROLES.includes(me.role)) fail(403, 'Admins only'); }
+// Date in Bangladesh (UTC+6) as YYYY-MM-DD, offset by a number of days.
+function dhakaDay(offsetDays) {
+  return new Date(Date.now() + 6 * 3600e3 + offsetDays * 86400e3).toISOString().slice(0, 10);
+}
+// "Dr. Md. Dulal Haque" -> "Dulal" (teachers can set their own short name, e.g. "Dulal Sir", in My Profile).
+function shortTeacherName(name) {
+  const words = String(name || '').replace(/\./g, ' ').split(/\s+/).filter((w) => w && !/^(dr|md|mohammad|muhammad|mst|mrs?|ms|prof|engr|sk|a|k|m)$/i.test(w));
+  return words[0] || String(name || 'Teacher');
+}
+
+// Teachers, admins and super admins (e.g. In Memoriam).
+function requireStaff(me) { if (!['teacher', 'admin', 'super_admin'].includes(me.role)) fail(403, 'Only teachers and admins can do this'); }
 function requireSuper(me) { if (me.role !== 'super_admin') fail(403, 'Only a super admin can do this'); }
 
 // The Workers free plan allows ~10 ms CPU per request, so we use 10,000 PBKDF2 rounds (logins are also rate-limited).
@@ -926,7 +972,7 @@ async function saveFile(env, ownerId, file, kind, maxBytes) {
 }
 
 // Add or edit an In Memoriam entry (form data, optional photo).
-async function saveMemorial(request, env, old) {
+async function saveMemorial(request, env, old, me) {
   const form = await request.formData();
   const kind = ['alumni', 'teacher', 'staff', 'student'].includes(form.get('kind')) ? form.get('kind') : 'alumni';
   const d = {
@@ -934,18 +980,19 @@ async function saveMemorial(request, env, old) {
     batch: clean(form.get('batch'), 20), designation: clean(form.get('designation'), 100),
     born: clean(form.get('born'), 10), died: clean(form.get('died'), 10),
     tribute: clean(form.get('tribute'), 1000),
+    cause: clean(form.get('cause'), 150),   // one line: how they passed away
     sort_order: Math.max(0, Math.min(999, Number(form.get('sort_order')) || 0)),
   };
   if (!d.name) fail(400, 'Name is required');
   for (const k of ['born', 'died']) if (d[k] && !/^\d{4}(-\d{2}-\d{2})?$/.test(d[k])) fail(400, 'Dates must be a year (e.g. 2021) or a full date');
   let id = old ? old.id : null;
   if (old) {
-    await env.DB.prepare('UPDATE memorial SET name=?, kind=?, batch=?, designation=?, born=?, died=?, tribute=?, sort_order=? WHERE id=?')
-      .bind(d.name, d.kind, d.batch, d.designation, d.born, d.died, d.tribute, d.sort_order, id).run();
+    await env.DB.prepare('UPDATE memorial SET name=?, kind=?, batch=?, designation=?, born=?, died=?, cause=?, tribute=?, sort_order=? WHERE id=?')
+      .bind(d.name, d.kind, d.batch, d.designation, d.born, d.died, d.cause, d.tribute, d.sort_order, id).run();
   } else {
     const r = await env.DB.prepare(
-      'INSERT INTO memorial (name, kind, batch, designation, born, died, tribute, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .bind(d.name, d.kind, d.batch, d.designation, d.born, d.died, d.tribute, d.sort_order, Date.now()).run();
+      'INSERT INTO memorial (name, kind, batch, designation, born, died, cause, tribute, sort_order, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(d.name, d.kind, d.batch, d.designation, d.born, d.died, d.cause, d.tribute, d.sort_order, me ? me.id : null, Date.now()).run();
     id = r.meta.last_row_id;
   }
   const ph = await savePhotoPair(env, null, form);
@@ -972,6 +1019,7 @@ async function saveTeacher(request, env, old, selfEdit = false) {
     profile_url: clean(form.get('profile_url'), 300),
     note1: clean(form.get('note1'), 300),
     note2: clean(form.get('note2'), 300),
+    short_name: clean(form.get('short_name'), 40),
     sort_order: selfEdit ? old.sort_order : Math.max(0, Math.min(999, Number(form.get('sort_order')) || 0)),
   };
   if (!t.name || !t.designation) fail(400, 'Name and designation are required');
@@ -998,16 +1046,16 @@ async function saveTeacher(request, env, old, selfEdit = false) {
   if (old) {
     await env.DB.prepare(
       `UPDATE teachers SET name=?, designation=?, status=?, research=?, email=?, phone=?, profile_url=?, note1=?, note2=?,
-         notes_updated_at=?, sort_order=? WHERE id=?`)
+         notes_updated_at=?, sort_order=?, short_name=? WHERE id=?`)
       .bind(t.name, t.designation, t.status, t.research, t.email, t.phone, t.profile_url, t.note1, t.note2,
-        notesChanged ? Date.now() : old.notes_updated_at, t.sort_order, id).run();
+        notesChanged ? Date.now() : old.notes_updated_at, t.sort_order, t.short_name, id).run();
     if (pw) await env.DB.prepare('UPDATE teachers SET password_hash = ?, salt = ? WHERE id = ?').bind(pw.hash, pw.salt, id).run();
   } else {
     const r = await env.DB.prepare(
-      `INSERT INTO teachers (name, designation, status, research, email, phone, profile_url, note1, note2, notes_updated_at, sort_order, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      `INSERT INTO teachers (name, designation, status, research, email, phone, profile_url, note1, note2, notes_updated_at, sort_order,
+         short_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(t.name, t.designation, t.status, t.research, t.email, t.phone, t.profile_url, t.note1, t.note2,
-        t.note1 || t.note2 ? Date.now() : null, t.sort_order, Date.now()).run();
+        t.note1 || t.note2 ? Date.now() : null, t.sort_order, t.short_name, Date.now()).run();
     id = r.meta.last_row_id;
   }
   const ph = await savePhotoPair(env, null, form);

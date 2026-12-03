@@ -126,3 +126,14 @@ CREATE TABLE IF NOT EXISTS memorial (
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
+
+-- class updates posted by teachers: "20, 22 Batch - Dulal Sir - 10-11" (kept 30 days)
+CREATE TABLE IF NOT EXISTS class_updates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  teacher_id INTEGER,
+  batch TEXT NOT NULL,
+  time TEXT NOT NULL,
+  day TEXT NOT NULL,          -- YYYY-MM-DD (Bangladesh time)
+  created_at INTEGER NOT NULL
+);

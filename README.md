@@ -40,7 +40,10 @@ No server or hosting to buy.
 - **Teachers' Corner:** current and former teachers (photo, designation, research, email, mobile, 2 short notices).
   Super admins add/edit/remove teachers and give each teacher a login (email + password).
   Teachers log in (Login → Teacher tab) and edit their own card. Mobile numbers are shown only to logged-in members and teachers.
-- **In Memoriam:** a respectful page for alumni, teachers and staff who have passed away (photo, dates, a few words); super admins add entries, everyone can view.
+- **In Memoriam:** a respectful page for alumni, teachers and staff who have passed away (photo, dates, how they passed away, a few words).
+  Teachers and admins add/edit entries; super admins (or whoever added an entry) can remove it; everyone can view.
+- **Class updates:** teachers post one line per class (batch + time), shown to logged-in members and teachers as
+  "20, 22 Batch - Dulal Sir - 10-11" on the Members, Notices and Teachers' Corner pages. Teachers set their short name in My Profile.
 - **Login help:** the login page shows admins' WhatsApp buttons (admins who allow showing their WhatsApp).
 
 ## Deploy (one time, from your computer)
@@ -73,6 +76,9 @@ Open https://hstu-ece.rafid0.com and **register yourself first**. You become Sup
 To update the site later: change files and run `npm run deploy` again (data is kept).
 
 **Already set up the database before?** `npm run db:remote` is safe to run again; it only adds new tables (e.g. Teachers' Corner).
+
+**Database set up before the class-updates update?** Run `npm run db:remote` and then once `npm run db:upgrade-classes`
+("duplicate column name" means it is already done).
 
 **Database set up before the teacher-login update?** Run once: `npm run db:upgrade-teachers`
 ("duplicate column name" means it is already done).

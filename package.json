@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "db:upgrade": "wrangler d1 execute hstu_ece --remote --file=migrate-v3.sql",
     "db:upgrade-home": "wrangler d1 execute hstu_ece --remote --file=migrate-v4.sql",
-    "db:upgrade-teachers": "wrangler d1 execute hstu_ece --remote --file=migrate-v5.sql"
+    "db:upgrade-teachers": "wrangler d1 execute hstu_ece --remote --file=migrate-v5.sql",
+    "db:upgrade-classes": "wrangler d1 execute hstu_ece --remote --file=migrate-v6.sql"
   },
   "devDependencies": {
     "wrangler": "^4.40.0"

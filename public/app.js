@@ -94,6 +94,8 @@ const BN = {
   'Facebook page': 'ফেসবুক পেজ', 'Facebook group': 'ফেসবুক গ্রুপ', 'Save links': 'লিংক সংরক্ষণ',
   'In Memoriam': 'স্মরণে', '+ Add a person': '+ একজনকে যুক্ত করুন', 'Was a': 'পরিচয়', 'Alumni': 'অ্যালামনাই', 'Staff': 'কর্মচারী',
   'A few words of remembrance': 'স্মৃতিচারণ', 'Born (year or date)': 'জন্ম (সাল বা তারিখ)', 'Passed away (year or date)': 'মৃত্যু (সাল বা তারিখ)',
+  'Class updates · Today': 'ক্লাস আপডেট · আজ', 'Post': 'পোস্ট', 'No class updates today.': 'আজ কোনো ক্লাস আপডেট নেই।',
+  'Short name for class updates': 'ক্লাস আপডেটে আপনার নাম', 'How he / she passed away (one line)': 'কীভাবে মৃত্যুবরণ করেছেন (এক লাইনে)',
   'Internship': 'ইন্টার্নশিপ', 'Contract': 'চুক্তিভিত্তিক', 'Remote': 'রিমোট', 'Posted by': 'পোস্ট করেছেন',
 };
 const BN_PATTERNS = [
@@ -592,6 +594,7 @@ async function membersPage() {
   const opt = (arr) => arr.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
   app.innerHTML = `
     ${head('Members')}
+    <div id="clsBox"></div>
     ${fbLinks()}
     <div class="filters">
       <div class="search"><input id="q" placeholder="Search name, mobile, student ID, address, company…"></div>
@@ -606,6 +609,7 @@ async function membersPage() {
     </div>
     <div class="count" id="count"></div>
     <div class="members" id="list"><div class="loading">Loading…</div></div>`;
+  classBox($('#clsBox'));
   let sector = '';
   let timer;
   const load = async () => {
@@ -732,6 +736,7 @@ async function noticesPage() {
   const admin = isSuper(me);
   app.innerHTML = `
     ${head('Notice Board')}
+    <div id="clsBox"></div>
     ${admin ? `
       <details class="card add-box">
         <summary>+ Post a notice</summary>
@@ -754,6 +759,7 @@ async function noticesPage() {
           <p class="pre">${esc(n.body)}</p>
         </div>`).join('') : '<div class="card empty">No notices yet.</div>'}
     </div>`;
+  classBox($('#clsBox'));
   if (admin) {
     $('#f').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1377,6 +1383,7 @@ async function teachersPage(arg) {
   const canEdit = sup || !!myId;
   app.innerHTML = `
     ${head("Teachers' Corner", 'Our respected teachers of the Department of Electronics and Communication Engineering.')}
+    <div id="clsBox"></div>
     ${teacher ? `<div class="card import-box"><div><b>Welcome, ${esc(teacher.name)}</b>
       <div class="small muted">You can update your photo, mobile number, research area and your 2 short notices.</div></div>
       ${myId ? `<button class="btn sm" data-edit="${myId}">Edit my information</button>` : ''}</div>` : ''}
@@ -1402,6 +1409,7 @@ async function teachersPage(arg) {
           <div><label>Email</label><input name="email" type="email" maxlength="120"></div>
           <div class="full"><label>Research area / expertise</label><input name="research" maxlength="300" placeholder="e.g. Wireless communication, VLSI"></div>
           <div class="full"><label>Profile link</label><input name="profile_url" maxlength="300" placeholder="University profile page"></div>
+          <div class="full"><label>Short name for class updates</label><input name="short_name" maxlength="40" placeholder="How students call you, e.g. Dulal Sir / Nasrin Madam"></div>
           <div class="full"><label>Short notice / information 1</label><textarea name="note1" maxlength="300" rows="2" placeholder="e.g. Office hours: Sun–Tue, 10am–12pm (Room 305)"></textarea></div>
           <div class="full"><label>Short notice / information 2</label><textarea name="note2" maxlength="300" rows="2" placeholder="e.g. Looking for thesis students in IoT"></textarea></div>
           <div class="self-only"><label>Current password</label><input name="current_password" type="password" autocomplete="current-password"></div>
@@ -1413,6 +1421,7 @@ async function teachersPage(arg) {
       </form></details>` : ''}
     <div class="teachers mt">${list.map(card).join('') || `<div class="card empty">No ${tab} teachers added yet.</div>`}</div>
     <a class="mem-link" href="#/memoriam"><span>${MEM_ICON}</span><div><b>In Memoriam</b><div class="small muted">Remembering the members of our ECE family who are no longer with us.</div></div><span class="go">→</span></a>`;
+  classBox($('#clsBox'));
 
   app.querySelectorAll('[data-pub]').forEach((img) => img.addEventListener('click', () => {
     const lb = $('#lightbox'); $('img', lb).src = '/api/public/photo/' + img.dataset.pub; lb.hidden = false;
@@ -1424,7 +1433,7 @@ async function teachersPage(arg) {
   const fill = (t) => {
     selfMode = !!(t && t.id === myId && !sup);
     form.id.value = t ? t.id : '';
-    for (const k of ['name', 'designation', 'status', 'research', 'email', 'phone', 'profile_url', 'note1', 'note2']) {
+    for (const k of ['name', 'short_name', 'designation', 'status', 'research', 'email', 'phone', 'profile_url', 'note1', 'note2']) {
       form[k].value = t ? (t[k] || '') : (k === 'status' ? tab : '');
     }
     form.sort_order.value = t ? (t.sort_order ?? 0) : 0;
@@ -1505,7 +1514,8 @@ const fmtDay = (d) => (d && d.length === 10 ? new Date(d + 'T00:00').toLocaleDat
 
 async function memorialPage() {
   const { people } = await api('/api/memorial');
-  const sup = me && isSuper(me);
+  const sup = me && ['teacher', 'admin', 'super_admin'].includes(me.role);   // who can add / edit
+  const canRemove = (p) => me && (isSuper(me) || p.created_by === me.id);
   const card = (p) => `
     <div class="card mem">
       ${p.photo_id ? `<img class="mem-photo" src="/api/public/photo/${esc(p.photo_thumb_id || p.photo_id)}" data-pub="${esc(p.photo_id)}" alt="">`
@@ -1513,8 +1523,10 @@ async function memorialPage() {
       <h3>${esc(p.name)}</h3>
       <div class="mem-role">${esc(MEM_KIND[p.kind] || 'Alumni')}${p.kind === 'alumni' || p.kind === 'student' ? (p.batch ? ` · Batch ${esc(p.batch)}` : '') : (p.designation ? ` · ${esc(p.designation)}` : '')}</div>
       ${p.born || p.died ? `<div class="mem-dates" title="${esc(fmtDay(p.born))}${p.born ? ' – ' : ''}${esc(fmtDay(p.died))}">${esc(yearOf(p.born))}${p.born && p.died ? ' – ' : ''}${esc(yearOf(p.died))}</div>` : ''}
+      ${p.cause ? `<div class="mem-cause">${esc(p.cause)}</div>` : ''}
       ${p.tribute ? `<p class="mem-tribute pre">${esc(p.tribute)}</p>` : ''}
-      ${sup ? `<div class="row mt" style="justify-content:center"><button class="btn sm ghost" data-edit="${p.id}">Edit</button><button class="btn sm danger" data-del="${p.id}">Remove</button></div>` : ''}
+      ${sup ? `<div class="row mt" style="justify-content:center"><button class="btn sm ghost" data-edit="${p.id}">Edit</button>
+        ${canRemove(p) ? `<button class="btn sm danger" data-del="${p.id}">Remove</button>` : ''}</div>` : ''}
     </div>`;
   app.innerHTML = `
     <div class="mem-head">
@@ -1534,6 +1546,7 @@ async function memorialPage() {
           <div><label>Designation (for teachers / staff)</label><input name="designation" maxlength="100" placeholder="e.g. Associate Professor"></div>
           <div><label>Born (year or date)</label><input name="born" maxlength="10" placeholder="e.g. 1988 or 1988-05-14"></div>
           <div><label>Passed away (year or date)</label><input name="died" maxlength="10" placeholder="e.g. 2023 or 2023-02-01"></div>
+          <div class="full"><label>How he / she passed away (one line)</label><input name="cause" maxlength="150" placeholder="e.g. Passed away after a long illness / in a road accident"></div>
           <div class="full"><label>A few words of remembrance</label><textarea name="tribute" maxlength="1000" placeholder="e.g. A kind friend and brilliant engineer, always ready to help juniors."></textarea></div>
           <div><label>Order in list</label><input name="sort_order" type="number" min="0" max="999" value="0"></div>
         </div>
@@ -1550,7 +1563,7 @@ async function memorialPage() {
   bindPhotoPreview(form);
   const fill = (p) => {
     form.id.value = p ? p.id : '';
-    for (const k of ['name', 'kind', 'batch', 'designation', 'born', 'died', 'tribute']) form[k].value = p ? (p[k] || '') : (k === 'kind' ? 'alumni' : '');
+    for (const k of ['name', 'kind', 'batch', 'designation', 'born', 'died', 'cause', 'tribute']) form[k].value = p ? (p[k] || '') : (k === 'kind' ? 'alumni' : '');
     form.sort_order.value = p ? (p.sort_order ?? 0) : 0;
     $('.photo-preview', form).innerHTML = p && p.photo_id ? `<img class="avatar lg" src="/api/public/photo/${esc(p.photo_thumb_id || p.photo_id)}" alt="">` : '<div class="avatar lg">?</div>';
     $('#mSummary').textContent = p ? 'Edit: ' + p.name : '+ Add a person';
@@ -1579,6 +1592,44 @@ async function memorialPage() {
 }
 // a simple, quiet flower drawn with lines
 const MEM_ICON = '<svg viewBox="0 0 64 64" width="46" height="46" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M32 60V30"/><path d="M32 44c-6-1-10-5-11-10 6 0 10 4 11 10ZM32 50c6-1 10-5 11-10-6 0-10 4-11 10Z"/><path d="M32 30c-4-3-6-8-5-14 4 2 6 6 5 14ZM32 30c4-3 6-8 5-14-4 2-6 6-5 14ZM32 30c-1-6 0-12 0-18 0 6 1 12 0 18Z"/></svg>';
+
+// ---------- class updates (teachers post; everyone logged in sees) ----------
+// One quick line each: "20, 22 Batch - Dulal Sir - 10-11"
+async function classBox(el) {
+  if (!el || !me) return;
+  let data;
+  try { data = await api('/api/classes'); } catch { el.innerHTML = ''; return; }
+  const isTeacher = me.role === 'teacher';
+  const sup = isSuper(me);
+  const line = (c) => `<li><span class="cls-line"><b>${esc(c.batch)} Batch</b> - ${esc(c.teacher)} - <b>${esc(c.time)}</b></span>
+    ${c.user_id === me.id || sup ? `<button class="cls-del" data-cdel="${c.id}" title="Remove">✕</button>` : ''}</li>`;
+  const today = data.classes.filter((c) => c.day === data.today);
+  const earlier = data.classes.filter((c) => c.day !== data.today);
+  const byDay = {};
+  for (const c of earlier) (byDay[c.day] = byDay[c.day] || []).push(c);
+  const dayName = (d) => new Date(d + 'T00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  el.innerHTML = `<div class="card cls">
+    <div class="cls-head"><b>Class updates · Today</b><span class="small muted">${dayName(data.today)}</span></div>
+    ${isTeacher ? `<form class="cls-form" id="clsForm">
+      <input name="batch" placeholder="Batch: 20, 22, 23" required autocomplete="off">
+      <input name="time" placeholder="Time: 9:15-10:40" required autocomplete="off">
+      <button class="btn sm">Post</button></form><div class="error" id="clsErr"></div>` : ''}
+    <ul class="cls-list">${today.map(line).join('') || '<li class="muted small">No class updates today.</li>'}</ul>
+    ${earlier.length ? `<details class="cls-earlier"><summary class="small">Earlier this week (${earlier.length})</summary>
+      ${Object.keys(byDay).map((d) => `<div class="small muted cls-day">${dayName(d)}</div><ul class="cls-list">${byDay[d].map(line).join('')}</ul>`).join('')}
+    </details>` : ''}
+  </div>`;
+  el.querySelectorAll('[data-cdel]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Remove this class update?')) return;
+    await api('/api/classes/' + b.dataset.cdel, { method: 'DELETE' }); classBox(el);
+  }));
+  $('#clsForm', el)?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    try { await api('/api/classes', { method: 'POST', body: { batch: f.batch.value, time: f.time.value } }); classBox(el); }
+    catch (err) { $('#clsErr', el).textContent = err.message; }
+  });
+}
 
 // ---------- start ----------
 Promise.all([loadMe(), loadLinks()]).then(router);
