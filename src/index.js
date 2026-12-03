@@ -8,6 +8,8 @@ const MAX_SUPER = 5;                 // maximum number of super admins
 // ECE Club, HSTU on Facebook (used until a super admin saves other links on the Admin page)
 const DEFAULT_FB_PAGE = 'https://www.facebook.com/ececlubhstu';
 const DEFAULT_FB_GROUP = 'https://www.facebook.com/groups/ececlubhstu';
+// Always shown on the login page under "Need help logging in?"
+const HELP_CONTACTS = [{ name: 'Rafid', whatsapp: '01717619164' }];
 const MAX_ADMIN = 20;                // maximum number of (normal) admins
 // The 64 districts of Bangladesh, plus an option for members living abroad.
 const DISTRICTS = ['Bagerhat', 'Bandarban', 'Barguna', 'Barishal', 'Bhola', 'Bogura', 'Brahmanbaria', 'Chandpur',
@@ -84,7 +86,9 @@ async function route(request, env, url) {
     const { results } = await env.DB.prepare(
       `SELECT name, role, whatsapp FROM users WHERE role IN ('admin', 'super_admin') AND status = 'approved'
        AND whatsapp IS NOT NULL AND whatsapp != '' AND show_whatsapp = 1 ORDER BY role DESC, name LIMIT 6`).all();
-    return json({ admins: results });
+    const fixed = HELP_CONTACTS.map((c) => normalizePhone(c.whatsapp));
+    const others = results.filter((a) => !fixed.includes(normalizePhone(a.whatsapp)));
+    return json({ admins: [...HELP_CONTACTS, ...others].map((a) => ({ name: a.name, whatsapp: a.whatsapp })) });
   }
   if (path === '/api/register' && method === 'POST') return register(request, env);
 

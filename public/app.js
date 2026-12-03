@@ -460,7 +460,7 @@ function loginPage(arg) {
   api('/api/help').then(({ admins }) => {
     if (!admins || !admins.length) return;
     $('#help').innerHTML = `<div class="help-box"><b>Need help logging in?</b> Message an admin on WhatsApp:
-      ${admins.map((a) => `<a class="btn sm ok" href="${esc(waLink(a.whatsapp))}" target="_blank" rel="noopener noreferrer">${esc(a.name)}</a>`).join(' ')}</div>`;
+      ${admins.map((a) => `<a class="btn sm ok" href="${esc(waLink(a.whatsapp))}" target="_blank" rel="noopener noreferrer">${esc(a.whatsapp)} ${esc(a.name)}</a>`).join(' ')}</div>`;
   }).catch(() => {});
   const setMode = (m) => {
     mode = m;
